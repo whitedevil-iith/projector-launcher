@@ -65,7 +65,7 @@ class KidsActivity : GlassActivity() {
                     setOnClickListener { open(a.name, Apps.intent(context, a.pkg)) }
                 }, LinearLayout.LayoutParams(0, FILL, 1f))
             }
-            if (y == 0) line.getChildAt(0)?.requestFocus()
+            if (y == 0) line.getChildAt(0)?.run { isFocusableInTouchMode = true; requestFocus() }
         }
         val theme = Festival.of(java.time.LocalDate.now(), Personal.festivals(this), Personal.birthdays(this)) ?: Festival.SPECIAL
         val pal = CharacterView(this, theme, true)

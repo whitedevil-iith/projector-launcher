@@ -77,6 +77,8 @@ class HomeActivity : GlassActivity() {
         feed = FeedView(this) { s -> open(s.title, s.intent) }
         feed.visibility = View.GONE
         stage.addView(feed, FrameLayout.LayoutParams(FILL, FILL))
+        // After power-on Android expects touch, where ordinary views cannot be highlighted until a key is pressed.
+        share.isFocusableInTouchMode = true
         share.requestFocus()
     }
 
