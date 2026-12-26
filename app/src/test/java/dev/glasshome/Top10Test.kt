@@ -23,4 +23,12 @@ class Top10Test {
         val f = System.getenv("TOP10_PAGE") ?: return
         for (k in listOf("MOVIES", "SERIES")) Top10.parse(java.io.File(f).readText(), k).also { println("$k ${it.size}") }.forEach { println("${it.id} | ${it.title} | ${it.about.take(50)} | ${it.picture.take(50)}") }
     }
+
+    @Test fun countriesHaveTheirOwnPageAndName() {
+        assertEquals(93, Country.ALL.size)
+        fun c(code: String) = Country.ALL[code]?.run { "$page, $name" }
+        assertEquals("united-kingdom, the UK", c("GB")); assertEquals("india, India", c("IN"))
+        assertEquals("trinidad-and-tobago, Trinidad and Tobago", c("TT")); assertEquals("netherlands, the Netherlands", c("NL"))
+        assertEquals(null, c("CN")); assertEquals(null, c("001"))
+    }
 }

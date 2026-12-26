@@ -33,7 +33,7 @@ class HomeActivity : GlassActivity() {
     }
     private var below = false
     private var shown: List<String>? = null
-    private val tick = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = showTime() }
+    private val tick = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { showTime(); checkCountry() } }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -105,16 +105,26 @@ class HomeActivity : GlassActivity() {
         // YouTube and Prime Video need a moment the first time they are asked.
         feed.removeCallbacks(later); feed.postDelayed(later, 12_000)
     }
+    /** Rows for another country are dropped when the time zone changes. */
+    private fun checkCountry() {
+        val now = Suggestions.country()
+        if (now == country) return
+        country = now; feed.clear()
+        if (below) fillFeed()
+    }
+    private var country = Suggestions.country()
+
     private val later = Runnable { if (below) refresh() }
 
     /** Looks for rows that are still missing; leaves the page alone if nothing changed. */
     private fun refresh() {
         Suggestions.pictures.execute {
             if (Suggestions.active(this).all { it.pkg in feed.sources }) return@execute
+            val from = Suggestions.country()
             val rows = Suggestions.load(this)
             runOnUiThread {
                 when {
-                    isDestroyed || !below -> {}
+                    isDestroyed || !below || from != Suggestions.country() -> {}
                     rows.isEmpty() -> if (feed.isEmpty) feed.note("No suggestions yet. Open YouTube or Prime Video once, or check the Wi-Fi.")
                     rows.any { it.pkg !in feed.sources } -> { feed.fill(rows); feed.start() }
                 }
@@ -161,6 +171,7 @@ class HomeActivity : GlassActivity() {
         super.onStart()
         registerReceiver(tick, IntentFilter().apply { addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) })
         showTime()
+        checkCountry()
         showUpdate()
         audio.registerAudioDeviceCallback(speakers, null)
         network.start()

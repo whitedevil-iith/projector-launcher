@@ -30,7 +30,7 @@ object Suggestions {
     val SOURCES = listOf(
         Source("com.google.android.youtube.tv", "YouTube", "Suggestions from the YouTube app, based on the account signed in there."),
         Source("com.amazon.amazonvideo.livingroom", "Prime Video", "Suggestions from the Prime Video app, based on the account signed in there."),
-        Source(NETFLIX, "Netflix", "This week's most watched in the UK, from Netflix's public list. Netflix does not share personal suggestions."),
+        Source(NETFLIX, "Netflix", "This week's most watched in your country, from Netflix's public list. The country comes from the projector's time zone. Netflix does not share personal suggestions."),
     )
     val pictures = Executors.newFixedThreadPool(3)!!
 
@@ -97,16 +97,27 @@ object Suggestions {
 
     // --- Netflix's public weekly Top 10 ---
 
-    private fun netflix(c: Context): List<SuggestionRow> = listOf("" to "films", "/tv" to "series").mapNotNull { (path, kind) ->
-        val saved = File(c.filesDir, "netflix-uk-$kind")
-        val list = Top10.decode(if (saved.exists()) saved.readText() else "")
-        val fresh = if (list.isNotEmpty() && System.currentTimeMillis() - saved.lastModified() in 0..12 * 3600_000L) list else try {
-            Top10.parse(String(fetch("https://www.netflix.com/tudum/top10/united-kingdom$path", 6 * 1024 * 1024)), if (path.isEmpty()) "MOVIES" else "SERIES")
-                .also { if (it.isNotEmpty()) saved.writeText(Top10.encode(it)) }.ifEmpty { list }
-        } catch (_: IOException) { list } // Offline or changed: last week's list is better than none.
-        if (fresh.isEmpty()) null else SuggestionRow(NETFLIX, "Netflix: top $kind in the UK", fresh.map {
-            Suggestion(it.title, it.about, it.picture, Intent(Intent.ACTION_VIEW, Uri.parse("https://www.netflix.com/title/${it.id}")).setPackage(NETFLIX))
-        })
+    /** Where the projector's time zone is; null for places without a list of their own. */
+    fun country(): Country? = try { Country.ALL[android.icu.util.TimeZone.getRegion(java.util.TimeZone.getDefault().id)] } catch (_: IllegalArgumentException) { null }
+
+    private fun netflix(c: Context): List<SuggestionRow> {
+        val country = country()
+        val key = "netflix-${country?.code ?: "world"}-"
+        val page = "https://www.netflix.com/tudum/top10" + (country?.let { "/${it.page}" } ?: "")
+        // Worldwide, Netflix ranks English titles apart from the rest.
+        val group = if (country == null) "ENGLISH_" else ""
+        c.filesDir.listFiles { f -> f.name.startsWith("netflix-") && !f.name.startsWith(key) }?.forEach { it.delete() }
+        return listOf(Triple("", "MOVIES", "films"), Triple("/tv", "SERIES", "series")).mapNotNull { (path, category, kind) ->
+            val saved = File(c.filesDir, key + kind)
+            val list = Top10.decode(if (saved.exists()) saved.readText() else "")
+            val fresh = if (list.isNotEmpty() && System.currentTimeMillis() - saved.lastModified() in 0..12 * 3600_000L) list else try {
+                Top10.parse(String(fetch(page + path, 6 * 1024 * 1024)), group + category)
+                    .also { if (it.isNotEmpty()) saved.writeText(Top10.encode(it)) }.ifEmpty { list }
+            } catch (_: IOException) { list } // Offline or changed: last week's list is better than none.
+            if (fresh.isEmpty()) null else SuggestionRow(NETFLIX, "Netflix: top $kind in ${country?.name ?: "English, worldwide"}", fresh.map {
+                Suggestion(it.title, it.about, it.picture, Intent(Intent.ACTION_VIEW, Uri.parse("https://www.netflix.com/title/${it.id}")).setPackage(NETFLIX))
+            })
+        }
     }
 
     fun fetch(url: String, max: Int): ByteArray {
