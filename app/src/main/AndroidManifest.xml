@@ -53,6 +53,8 @@
             android:screenOrientation="landscape" />
         <activity android:name=".RemoteActivity" android:screenOrientation="landscape" />
         <activity android:name=".WallpaperActivity" android:screenOrientation="landscape" />
+        <activity android:name=".PersonaliseActivity" android:screenOrientation="landscape" />
+        <activity android:name=".BirthdayActivity" android:screenOrientation="landscape" />
         <activity android:name=".ListActivity" android:screenOrientation="landscape" />
         <!-- Own process, so all of the browser's memory is returned when it closes. -->
         <activity

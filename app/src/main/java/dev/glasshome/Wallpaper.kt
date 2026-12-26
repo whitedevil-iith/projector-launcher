@@ -19,6 +19,10 @@ import java.io.IOException
  * bright copy for the bent edge. Android 11 has no live blur, so they are made once.
  */
 object Wallpaper {
+    /** Night dimming. A filter on the picture costs nothing while drawing, unlike a dark layer on top. */
+    val DIM = android.graphics.PorterDuffColorFilter(0xFF8C8C8C.toInt(), android.graphics.PorterDuff.Mode.MULTIPLY)
+    var dimmed = false
+
     private var cachedStamp = -1L
     private var blur: Bitmap? = null
     private var edge: Bitmap? = null

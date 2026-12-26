@@ -95,6 +95,8 @@ open class GlassView(context: Context, radius: Int = 40, private val grow: Float
             atX = x; atY = y
             body.shader = Wallpaper.blur(context, x, y)
             bend.shader = Wallpaper.edge(context, x, y)
+            val shade = if (Wallpaper.dimmed) Wallpaper.DIM else null
+            body.colorFilter = shade; bend.colorFilter = shade
             val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888); val c = Canvas(b)
             c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, body)
             // Stacked strokes fade the bent edge inwards without a blur pass.
@@ -240,15 +242,20 @@ open class GlassActivity : Activity() {
         setContentView(stage)
         // Drawn once by the window itself, behind everything.
         stamp = Wallpaper.stamp(this)
-        window.setBackgroundDrawable(android.graphics.drawable.BitmapDrawable(resources, Wallpaper.picture(this)))
+        dim = Personal.dim(this); Wallpaper.dimmed = dim
+        window.setBackgroundDrawable(android.graphics.drawable.BitmapDrawable(resources, Wallpaper.picture(this)).apply { if (dim) colorFilter = Wallpaper.DIM })
     }
 
     private var stamp = 0L
     override fun onStart() {
         super.onStart()
         Remote.attach(this, pairing)
-        if (stamp != Wallpaper.stamp(this)) recreate()
+        checkLook()
     }
+
+    private var dim = false
+    /** Redraws the screen when the wallpaper or the time of day calls for it. */
+    protected fun checkLook(): Boolean = (stamp != Wallpaper.stamp(this) || dim != Personal.dim(this)).also { if (it) recreate() }
 
     /** True on the screen that shows the code for new phones. */
     protected open val pairing = false

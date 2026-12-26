@@ -55,6 +55,7 @@ class ListActivity : PaneActivity() {
         val pm = packageManager
         listOf(
             Triple("Picture size and shape", "Make the picture bigger or smaller, or straighten slanted edges.", component("ashd.rockchip.keystone", ".MainActivity")),
+            Triple("Personalise", "Birthdays, festival themes, greeting and night dimming.", Intent(this, PersonaliseActivity::class.java)),
             Triple("Wallpaper", "Use your own photo behind the glass.", Intent(this, WallpaperActivity::class.java)),
             Triple("Suggestions", "Choose which apps show suggestions below the home screen.", of(this, "suggestions")),
             Triple("Uninstall apps", "Remove apps you no longer use.", of(this, "remove")),

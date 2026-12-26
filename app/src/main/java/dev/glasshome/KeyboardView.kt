@@ -15,6 +15,8 @@ class KeyboardView(context: Context) : GlassView(context, 34) {
     var onDelete: () -> Unit = {}
     var onEnter: () -> Unit = {}
 
+    /** For typing a name: capitals after a space, and no web keys. */
+    var names = false
     private var symbols = false
     private var shift = false
     private var row = 1
@@ -26,13 +28,13 @@ class KeyboardView(context: Context) : GlassView(context, 34) {
     private fun rows(): List<List<String>> = (if (symbols)
         listOf(keys("1234567890"), keys("@#&_-+()/*"), keys("\"':;!?%=~$"), keys(",.<>[]{}\\|"))
     else listOf(keys("1234567890"), keys("qwertyuiop"), keys("asdfghjkl-"), keys("zxcvbnm./:")).map { r -> if (shift) r.map { it.uppercase() } else r }) +
-        listOf(listOf(if (symbols) "abc" else "#+=", "Shift", "Space", ".com", "Delete", "Go"))
+        listOf(listOf(if (symbols) "abc" else "#+=", "Shift", "Space", if (names) "'" else ".com", "Delete", if (names) "Next" else "Go"))
     private val last = floatArrayOf(1.4f, 1.6f, 3f, 1.2f, 1.6f, 1.2f)
 
     /** Left edge and width of a key, in tenths of the row. */
     private fun span(r: Int, c: Int) = if (r < 4) c.toFloat() to 1f else last.take(c).sum() to last[c]
 
-    fun reset() { symbols = false; shift = false; row = 1; col = 0; invalidate() }
+    fun reset(capital: Boolean = false) { symbols = false; shift = capital; row = 1; col = 0; invalidate() }
 
     /** Returns false for keys the keyboard does not use. */
     fun press(code: Int): Boolean {
@@ -59,8 +61,8 @@ class KeyboardView(context: Context) : GlassView(context, 34) {
         when (col) {
             0 -> { symbols = !symbols; shift = false }
             1 -> { shift = !shift; symbols = false }
-            2 -> onText(" ")
-            3 -> onText(".com")
+            2 -> { onText(" "); if (names) shift = true }
+            3 -> onText(if (names) "'" else ".com")
             4 -> onDelete()
             5 -> onEnter()
         }

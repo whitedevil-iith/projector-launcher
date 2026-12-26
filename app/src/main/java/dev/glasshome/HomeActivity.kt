@@ -26,6 +26,10 @@ class HomeActivity : GlassActivity() {
     private lateinit var more: View
     private lateinit var update: View
     private lateinit var status: TextView
+    private lateinit var greeting: TextView
+    private lateinit var share: GlassView
+    private lateinit var browser: GlassView
+    private lateinit var shelf: GlassView
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private val speakers = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(d: Array<AudioDeviceInfo>) = showStatus()
@@ -33,16 +37,18 @@ class HomeActivity : GlassActivity() {
     }
     private var below = false
     private var shown: List<String>? = null
-    private val tick = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { showTime(); checkCountry() } }
+    private val tick = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!below && checkLook()) return; showTime(); checkCountry(); decorate() } }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         front = FrameLayout(this).apply { clipChildren = false }
         stage.addView(front, FrameLayout.LayoutParams(FILL, FILL))
         clock = text(this, "", 60, 600).apply { fontFeatureSettings = "tnum" }
-        front.put(clock, 56, 40, WRAP, WRAP)
+        front.put(clock, 56, 30, WRAP, WRAP)
         status = text(this, "", 24, 500, SOFT).apply { maxLines = 1; maxWidth = Ui.px(200); ellipsize = android.text.TextUtils.TruncateAt.END }
-        front.put(status, 236, 62, WRAP, WRAP)
+        front.put(status, 236, 52, WRAP, WRAP)
+        greeting = text(this, "", 26, 500, SOFT).apply { maxLines = 1; maxWidth = Ui.px(560); ellipsize = android.text.TextUtils.TruncateAt.END }
+        front.put(greeting, 58, 98, WRAP, WRAP)
 
         val top = GlassView(this, 36)
         val row = LinearLayout(this).apply { val p = Ui.px(8); setPadding(p, p, p, p) }
@@ -58,12 +64,14 @@ class HomeActivity : GlassActivity() {
         top.addView(row)
         front.put(top, 48, 38, WRAP, 72, Gravity.TOP or Gravity.END)
 
-        val share = big(R.drawable.ic_share, "Share screen", "From a phone, tablet or laptop") { startActivity(Intent(this, ShareActivity::class.java)) }
+        share = big(R.drawable.ic_share, "Share screen", "From a phone, tablet or laptop") { startActivity(Intent(this, ShareActivity::class.java)) }
         front.put(share, 48, 142, 692, 308)
-        front.put(big(R.drawable.ic_web, "Browser", "Search or open a site") { startActivity(Intent(this, BrowserActivity::class.java)) }, 764, 142, 468, 308)
+        browser = big(R.drawable.ic_web, "Browser", "Search or open a site") { startActivity(Intent(this, BrowserActivity::class.java)) }
+        front.put(browser, 764, 142, 468, 308)
 
         dock = LinearLayout(this).apply { val p = Ui.px(14); setPadding(p, p, p, p); clipChildren = false }
-        front.put(GlassView(this).apply { addView(dock) }, 48, 478, 1184, 204)
+        shelf = GlassView(this).apply { addView(dock) }
+        front.put(shelf, 48, 478, 1184, 204)
         more = icon(this, R.drawable.ic_down).apply { alpha = .8f; contentDescription = "Suggestions below" }
         front.put(more, 0, 687, 32, 32, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         feed = FeedView(this) { s -> open(s.title, s.intent) }
@@ -149,7 +157,7 @@ class HomeActivity : GlassActivity() {
     }
 
     // Pressing Home while already here goes back to the top.
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); goUp() }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); goUp(); decorate() }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -164,6 +172,7 @@ class HomeActivity : GlassActivity() {
         val sub = text(context, hint, 26, 400, SOFT)
         put(sub, 40, 242, WRAP, WRAP)
         onSelect = { sub.setTextColor(if (it) WHITE else SOFT) }
+        base[this] = onSelect
         setOnClickListener { action() }
     }
 
@@ -172,6 +181,7 @@ class HomeActivity : GlassActivity() {
         registerReceiver(tick, IntentFilter().apply { addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) })
         showTime()
         checkCountry()
+        decorate()
         showUpdate()
         audio.registerAudioDeviceCallback(speakers, null)
         network.start()
@@ -198,7 +208,73 @@ class HomeActivity : GlassActivity() {
         }
     }
 
-    override fun onStop() { audio.unregisterAudioDeviceCallback(speakers); network.stop(); unregisterReceiver(tick); super.onStop() }
+    override fun onStop() { audio.unregisterAudioDeviceCallback(speakers); network.stop(); unregisterReceiver(tick)
+        greeting.removeCallbacks(second); big?.visibility = View.GONE; endShow(); preview = null; previewFrom = null
+        super.onStop()
+    }
+
+    // Festivals
+
+    private var theme: Festival? = null
+    private val decor = ArrayList<View>()
+    private var show: ShowView? = null
+
+    /** Puts today's theme on home. Does nothing when it is there already. */
+    private fun decorate() {
+        val today = java.time.LocalDate.now()
+        val birthdays = Personal.birthdays(this)
+        val now = preview?.first ?: Festival.of(today, Personal.festivals(this), birthdays)
+        val names = if (now == Festival.BIRTHDAY) preview?.let { listOf(it.second).filter(String::isNotEmpty) } ?: birthdays.filter { it.on(today) }.map { it.name } else emptyList()
+        greeting.text = when {
+            preview == null && greeting.text.startsWith("New Year in") && big?.visibility != View.GONE && java.time.LocalTime.now().minute == 59 -> greeting.text
+            preview == null && !Personal.isOn(this, Personal.GREETING) -> ""
+            names.isNotEmpty() -> "Happy birthday, ${Festival.names(names)}!"
+            // The days before New Year are for looking forward to it.
+            now == Festival.NEW_YEAR && preview == null && today.monthValue == 12 -> "New Year's Eve"
+            now != null -> "${now.greeting}!"
+            else -> java.time.LocalTime.now().hour.let { if (it in 5..11) "Good morning" else if (it in 12..16) "Good afternoon" else "Good evening" }
+        }
+        if (preview != null) say("This is a preview. Press Back to return.")
+        if (now == theme) { if (preview != null && now != null) play(now); return }
+        theme = now
+        decor.forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }; decor.clear(); endShow()
+        share.onSelect = shareSelect; browser.onSelect = browserSelect
+        if (now == null) return
+        fun add(to: FrameLayout, v: View, x: Int, y: Int, w: Int, h: Int) { to.put(v, x, y, w, h); decor.add(v) }
+        val a = CharacterView(this, now, true); val b = CharacterView(this, now, false)
+        add(share, a, 452, 92, 214, 214); add(browser, b, 296, 142, 160, 160)
+        share.onSelect = { shareSelect?.invoke(it); if (it) a.greet() }
+        browser.onSelect = { browserSelect?.invoke(it); if (it) b.greet() }
+        val edge = TrimView(this, now, false)
+        add(shelf, edge, 0, -30, 1184, 48); edge.appear()
+        add(front, TrimView(this, now, true), 26, -8, 70, 70)
+        if (preview != null || now != lastShow || android.os.SystemClock.elapsedRealtime() - lastShowAt > 3 * 3600_000L) play(now)
+    }
+
+    /** The short animation: once when a theme first appears, then at most every three hours. */
+    private fun play(f: Festival) {
+        if (below || show != null || !android.animation.ValueAnimator.areAnimatorsEnabled()) return
+        lastShow = f; lastShowAt = android.os.SystemClock.elapsedRealtime()
+        show = ShowView(this, f) { endShow() }.also { it.elevation = Ui.pxf(30f); stage.addView(it, FrameLayout.LayoutParams(FILL, FILL)) }
+    }
+    private fun endShow() { show?.let { stage.removeView(it) }; show = null }
+
+    // The last minute of the year.
+    private var big: TextView? = null
+    private val second = Runnable { countDown() }
+    private fun countDown() {
+        greeting.removeCallbacks(second)
+        val t = java.time.LocalDateTime.now()
+        if (t.monthValue == 12 && t.dayOfMonth == 31 && t.hour == 23 && t.minute == 59 && Personal.isOn(this, Festival.NEW_YEAR.name)) {
+            val left = 60 - t.second
+            greeting.text = "New Year in $left"
+            if (left <= 10 && !below) {
+                val n = big ?: text(this, "", 340, 700).apply { gravity = Gravity.CENTER; elevation = Ui.pxf(32f); setBackgroundColor(0xB3000000.toInt()); stage.addView(this, FrameLayout.LayoutParams(FILL, FILL)); big = this }
+                n.text = "$left"; n.visibility = View.VISIBLE
+            }
+            greeting.postDelayed(second, 1000L - t.nano / 1_000_000 + 5)
+        } else if (big?.visibility == View.VISIBLE) { big?.visibility = View.GONE; showTime(); decorate(); play(Festival.NEW_YEAR) }
+    }
 
     /** Trouble first, then the connected speaker, otherwise nothing. */
     private fun showStatus() {
@@ -208,7 +284,7 @@ class HomeActivity : GlassActivity() {
 
     private fun showUpdate() { update.visibility = if (Update.ready != null) View.VISIBLE else View.GONE }
 
-    private fun showTime() { clock.text = DateFormat.format(if (DateFormat.is24HourFormat(this)) "H:mm" else "h:mm", Date()) }
+    private fun showTime() { countDown(); clock.text = DateFormat.format(if (DateFormat.is24HourFormat(this)) "H:mm" else "h:mm", Date()) }
 
     private fun fillDock(apps: List<InstalledApp>) {
         val now = apps.map { it.pkg }
@@ -238,8 +314,24 @@ class HomeActivity : GlassActivity() {
         }
     }
 
+    private val shareSelect by lazy { base[share] }
+    private val browserSelect by lazy { base[browser] }
+    private val base = HashMap<View, ((Boolean) -> Unit)?>()
+
+    companion object {
+        /** A theme to try out, with a name for birthdays. Ends when home is left. */
+        var preview: Pair<Festival, String>? = null
+        /** The screen the try-out was started from; Back returns there. */
+        var previewFrom: Intent? = null
+        private var lastShow: Festival? = null
+        private var lastShowAt = 0L
+    }
+
     // Home is the bottom of the stack: Back only leaves the suggestions.
-    @Deprecated("Deprecated in Java") override fun onBackPressed() { goUp() }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() {
+        val back = previewFrom
+        if (preview != null && back != null && !below) startActivity(back) else goUp()
+    }
 }
 
 fun component(pkg: String, cls: String) = Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, if (cls.startsWith(".")) pkg + cls else cls))
