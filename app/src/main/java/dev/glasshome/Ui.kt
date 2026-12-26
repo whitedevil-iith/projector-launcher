@@ -249,6 +249,7 @@ open class GlassActivity : Activity() {
     private var stamp = 0L
     override fun onStart() {
         super.onStart()
+        if (!allowedForKids && Kids.on(this)) { startActivity(Intent(this, KidsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)); if (this !is HomeActivity) finish() }
         Remote.attach(this, pairing)
         checkLook()
     }
@@ -262,6 +263,10 @@ open class GlassActivity : Activity() {
     /** True while a phone should show a touchpad instead of arrows. */
     @Volatile var pointing = false
         protected set
+    /** True while typed text has somewhere to go, so the phone offers its keyboard. */
+    open val typing get() = false
+    /** Kids mode closes every other screen. */
+    protected open val allowedForKids = false
     /** Commands from a paired phone that only some screens understand. */
     open fun fromPhone(what: String, rest: String) {}
     open fun openAddress(text: String) { startActivity(Intent(this, BrowserActivity::class.java).putExtra("open", text)) }

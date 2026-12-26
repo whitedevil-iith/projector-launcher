@@ -39,15 +39,27 @@ class ShareActivity : PaneActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         panes("Share screen")
-        devices.forEach { d -> row(d.name, 80, { current = d; show() }) { if (d.browser) startActivity(Intent(this, LaptopActivity::class.java)) else receiver() }.apply { addView(label(d.name, 30)) } }
+        devices.forEach { d -> row(d.name, 80, { guest = false; current = d; show() }) { if (d.browser) startActivity(Intent(this, LaptopActivity::class.java)) else receiver() }.apply { addView(label(d.name, 30)) } }
+        row("Guest Wi-Fi", 80, { guest = true; show() }) { startActivity(Intent(this, WifiActivity::class.java)) }.apply { addView(label("Guest Wi-Fi", 30)) }
         rows.getChildAt(0).requestFocus()
     }
 
     private fun receiver() = open("Screen sharing", component("com.android.toofifi", ".ui.activity.MainActivity"),
         component("com.toofifi.miracast", ".ui.MainActivity"), component("com.softwinner.miracastReceiver", ".Miracast"))
 
+    private var guest = false
+    private fun showGuest() {
+        val p = Personal.prefs(this); val name = p.getString("wifi", "")!!
+        if (name.isEmpty()) return explain("Make a card that lets guests join your Wi-Fi with their phone's camera, so they can share their screen.\n\nPress OK to type the Wi-Fi name and password. They stay on this projector.")
+        detail.put(QrView(this, Qr.wifi(name, p.getString("wifiPassword", "")!!), "QR code to join $name"), 48, 44, 360, 360)
+        detail.put(text(this, "Join", 28, 400, SOFT), 440, 60, 220, WRAP)
+        detail.put(text(this, name, 40, 650).apply { maxLines = 4 }, 440, 98, 220, WRAP)
+        detail.put(text(this, "Scan with a phone's camera, then share your screen.\nAnyone who can see this code can join. OK changes it.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f) }, 48, 440, 600, WRAP)
+    }
+
     private fun show() {
         detail.removeAllViews()
+        if (guest) return showGuest()
         var y = 44
         val name = (if (current.airplay) airplay else null) ?: miracast
         current.steps.map { if (it == "Choose" && name.isEmpty()) "Choose the projector" else it }.forEachIndexed { i, s ->

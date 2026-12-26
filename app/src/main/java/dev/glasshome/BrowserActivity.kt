@@ -297,18 +297,20 @@ class BrowserActivity : GlassActivity() {
 
     // Phone
 
+    override val typing get() = typed != null || (mode == Mode.PAGE && inField && fullscreen == null)
+
     override fun openAddress(text: String) { Web.address(text)?.let(::go) }
 
     override fun fromPhone(what: String, rest: String) {
         fun number(i: Int) = rest.split(' ').getOrNull(i)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(-2000f, 2000f) ?: 0f
-        if (mode != Mode.PAGE) return
+        if (mode != Mode.PAGE && typed == null) return
         when (what) {
-            "text" -> typeText(rest)
+            "type" -> typeText(rest)
             "enter" -> enter()
             "del" -> deleteText()
             "bar" -> if (fullscreen == null && typed == null) showBar()
         }
-        if (typed != null) return
+        if (typed != null || mode != Mode.PAGE) return
         when (what) {
             "move" -> { px = (px + Ui.pxf(number(0))).coerceIn(0f, Ui.width - Ui.pxf(24f)); py = (py + Ui.pxf(number(1))).coerceIn(0f, Ui.height - Ui.pxf(30f)); place(); mouse(MotionEvent.ACTION_HOVER_MOVE, 0f) }
             "scroll" -> mouse(MotionEvent.ACTION_SCROLL, number(0) / 24f)

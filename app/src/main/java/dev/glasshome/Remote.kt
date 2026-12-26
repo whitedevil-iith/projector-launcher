@@ -3,11 +3,8 @@ package dev.glasshome
 import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.View
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -77,7 +74,7 @@ object Remote {
         override fun command(text: String): String {
             if (text.isNotEmpty()) file(c).setLastModified(System.currentTimeMillis())
             text.lines().take(50).forEach(::act)
-            return if (screen?.pointing == true) "page" else "keys"
+            return (if (screen?.pointing == true) "page" else "keys") + if (screen?.typing == true) " type" else ""
         }
     }
 
@@ -97,7 +94,8 @@ object Remote {
             when (what) {
                 "home" -> s.startActivity(Intent(s, HomeActivity::class.java))
                 "open" -> s.openAddress(rest.take(2000))
-                else -> s.fromPhone(what, rest.take(2000))
+                "type" -> try { s.fromPhone(what, java.net.URLDecoder.decode(rest, "UTF-8").take(2000)) } catch (_: IllegalArgumentException) { }
+                else -> s.fromPhone(what, rest.take(200))
             }
         }
     }
@@ -138,19 +136,8 @@ class RemoteActivity : GlassActivity() {
         g.put(text(this, "and type this code:", 26, 400, SOFT), 56, 356, WRAP, WRAP)
         g.put(text(this, Remote.code ?: "", 72, 650).apply { fontFeatureSettings = "tnum"; letterSpacing = .08f }, 56, 394, WRAP, WRAP)
         g.put(text(this, "Works in Glass Home and its browser, not inside other apps. Press OK to disconnect all phones.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f) }, 56, 520, 600, WRAP)
-        g.put(QrView(this, "http://$site/#${Remote.code}"), 728, 112, 400, 400)
+        g.put(QrView(this, "http://$site/#${Remote.code}", "QR code for the remote"), 728, 112, 400, 400)
     }
 
     fun paired() { if (!isDestroyed && !isFinishing) { say("Phone connected"); stage.postDelayed({ finish() }, 1200) } }
-
-    private class QrView(c: Context, address: String) : View(c) {
-        private val cells = Qr.encode(address)
-        private val paint = Paint()
-        init { background = rounded(WHITE, 28); contentDescription = "QR code for $address" }
-        override fun onDraw(c: Canvas) {
-            // Whole pixels, so the squares stay sharp. The white edge is part of the code.
-            val u = width / (Qr.SIZE + 8); val o = (width - u * Qr.SIZE) / 2f
-            for (y in 0 until Qr.SIZE) for (x in 0 until Qr.SIZE) if (cells[y][x]) c.drawRect(o + x * u, o + y * u, o + (x + 1) * u, o + (y + 1) * u, paint)
-        }
-    }
 }

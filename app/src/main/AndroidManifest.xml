@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Installing new versions of this app. Android asks every time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- The sleep timer shows its black screen over the app that is playing. Android allows that only with this. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <permission android:name="dev.glasshome.INTERNAL" android:protectionLevel="signature" />
     <uses-permission android:name="dev.glasshome.INTERNAL" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -55,6 +57,13 @@
         <activity android:name=".WallpaperActivity" android:screenOrientation="landscape" />
         <activity android:name=".PersonaliseActivity" android:screenOrientation="landscape" />
         <activity android:name=".BirthdayActivity" android:screenOrientation="landscape" />
+        <activity android:name=".WifiActivity" android:screenOrientation="landscape" />
+        <activity android:name=".PinActivity" android:screenOrientation="landscape" />
+        <activity android:name=".KidsActivity" android:launchMode="singleTop" android:screenOrientation="landscape" />
+        <activity android:name=".PhotosActivity" android:screenOrientation="landscape" />
+        <activity android:name=".SlideshowActivity" android:screenOrientation="landscape" />
+        <activity android:name=".SleepActivity" android:launchMode="singleInstance" android:excludeFromRecents="true" android:screenOrientation="landscape" />
+        <receiver android:name=".SleepReceiver" android:exported="false" />
         <activity android:name=".ListActivity" android:screenOrientation="landscape" />
         <!-- Own process, so all of the browser's memory is returned when it closes. -->
         <activity

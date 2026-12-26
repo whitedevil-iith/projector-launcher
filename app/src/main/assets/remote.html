@@ -8,37 +8,38 @@ h1{font-size:28px;margin:24px 0 8px}label{color:#c9ccd6}
 input,button{font:inherit;color:#fff;border-radius:16px;border:1px solid #6b7080;background:#171923;padding:14px;min-width:0}
 input{user-select:text;-webkit-user-select:text;width:100%}button{font-weight:600;background:#22252f;border:0;touch-action:none}
 button:active,.on{background:#fff;color:#0c0e14}.main{background:#0a6cff}:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#code{font-size:28px;letter-spacing:.2em}#note{min-height:1.35em;margin:0;color:#c9ccd6;text-align:center}
+.live{border-color:#fff;background:#22252f}#code{font-size:28px;letter-spacing:.2em}#note{min-height:1.35em;margin:0;color:#c9ccd6;text-align:center}
 #pad{flex:1;min-height:220px;display:grid;place-items:center}
 #keys{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px;width:min(100%,46dvh);aspect-ratio:1}
 #keys button{font-size:30px;padding:0}#keys svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto;pointer-events:none}
 #touch{width:100%;height:100%;border-radius:28px;background:#171923;border:1px solid #3a3e4a;display:grid;place-items:center;text-align:center;color:#c9ccd6;padding:24px;touch-action:none}
-.row{display:flex;gap:10px}.row>*{flex:1;padding:14px 8px;white-space:nowrap}small{color:#c9ccd6;font-size:14px;text-align:center}
+#lab{font-size:15px;margin-bottom:-8px}.row{display:flex;gap:10px}.row>*{flex:1;padding:14px 8px;white-space:nowrap}small{color:#c9ccd6;font-size:14px;text-align:center}
 </style></head><body>
 <main id="join"><h1>Connect to the projector</h1><label for="code">Code shown on the wall</label><input id="code" inputmode="numeric" maxlength="4" autocomplete="off"><button id="go" class="main">Connect</button><p id="why" role="status"></p></main>
 <main id="remote" hidden><p id="note" role="status"></p>
 <div id="pad"><div id="keys"><i></i><button data-k="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><i></i><button data-k="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button data-k="ok" class="main">OK</button><button data-k="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><i></i><button data-k="down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button><i></i></div>
 <div id="touch" hidden>Move one finger to point. Tap to click.<br>Move two fingers to scroll.</div></div>
 <div class="row"><button data-k="back">Back</button><button data-k="home">Home</button><button id="bar" hidden>Address</button></div>
-<input id="text" placeholder="Type here" aria-label="Text for the projector" autocomplete="off" autocapitalize="off" enterkeyhint="go">
-<div class="row"><button id="open" class="main">Open or search</button><button id="type" hidden>Type in page</button></div>
+<label for="text" id="lab">Search or open a site</label>
+<input id="text" autocomplete="off" autocapitalize="off" enterkeyhint="go">
+<div class="row" id="find"><button id="open" class="main">Open or search</button><button id="live" hidden>Type in page</button></div>
 <div class="row" id="edit" hidden><button id="enter">Enter</button><button id="del">Delete</button></div>
 <small>Not encrypted on your Wi-Fi. Do not type passwords here.</small></main>
 <script>
-const $=i=>document.getElementById(i),store={get:()=>{try{return localStorage.t}catch(e){return mem}},set:t=>{mem=t;try{localStorage.t=t}catch(e){}}};let mem='',queue=[],busy=false,dx=0,dy=0,sy=0,failed=0;
+const $=i=>document.getElementById(i),store={get:()=>{try{return localStorage.t}catch(e){return mem}},set:t=>{mem=t;try{localStorage.t=t}catch(e){}}};let mem='',queue=[],busy=false,again=false,dx=0,dy=0,sy=0,failed=0;
 function join(t){$('remote').hidden=true;$('join').hidden=false;$('why').textContent=t||''}
 async function connect(){const c=$('code').value;if(c.length!==4)return join('Type the 4-digit code shown on the wall.');
  try{const r=await fetch('/pair?code='+encodeURIComponent(c),{method:'POST',body:'x'}),b=await r.text();if(!r.ok)return join(b);store.set(b);start()}catch(e){join('The projector did not answer. Keep its Remote screen open and try again.')}}
 function start(){$('join').hidden=true;$('remote').hidden=false;pump(true)}
-function mode(m){const p=m==='page';$('keys').hidden=p;$('touch').hidden=!p;for(const i of['bar','type','edit'])$(i).hidden=!p}
-async function pump(force){if(busy)return;const q=queue.splice(0,40);
+function mode(m){const p=m.startsWith('page');$('keys').hidden=p;$('touch').hidden=!p;$('bar').hidden=!p;if(!p)force=false;const w=force||m.includes('type');if(w!==live&&!(w&&document.activeElement===T&&T.value))setLive(w);$('live').hidden=!p}
+async function pump(f){if(busy){if(f)again=true;return}const q=queue.splice(0,40);
  if(dx||dy){q.push('move '+dx.toFixed(1)+' '+dy.toFixed(1));dx=dy=0}if(sy){q.push('scroll '+sy.toFixed(1));sy=0}
- if(!q.length&&!force)return;busy=true;
+ if(!q.length&&!f)return;busy=true;
  try{const r=await fetch('/do?t='+store.get(),{method:'POST',body:q.join('\n')||' ',signal:AbortSignal.timeout?AbortSignal.timeout(4000):undefined});
   if(r.status===401){store.set('');busy=false;return join('This phone is no longer connected. Open Remote on the projector and type the new code.')}
   mode(await r.text());failed=0;$('note').textContent='Connected'}
  catch(e){queue=[];if(++failed>1)$('note').textContent='Open Glass Home on the projector. The remote does not work inside other apps.'}
- busy=false;if(queue.length||dx||dy||sy)pump()}
+ busy=false;if(queue.length||dx||dy||sy)pump();else if(again){again=false;pump(true)}}
 const send=c=>{queue.push(c);pump()};
 document.querySelectorAll('[data-k]').forEach(b=>{let t,n;const k=b.dataset.k,stop=()=>{clearTimeout(t);clearInterval(n)};
  b.onpointerdown=e=>{e.preventDefault();b.dataset.p=1;send(k);if('up down left right'.includes(k))t=setTimeout(()=>{n=setInterval(()=>{if(queue.length<2)send(k)},130)},420)};
@@ -47,11 +48,19 @@ const fingers=new Map();let moved=0,most=0,at=0;const pad=$('touch');
 pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);if(!fingers.size){moved=0;most=0;at=Date.now()}fingers.set(e.pointerId,[e.clientX,e.clientY]);most=Math.max(most,fingers.size)};
 pad.onpointermove=e=>{const f=fingers.get(e.pointerId);if(!f)return;const x=e.clientX-f[0],y=e.clientY-f[1];f[0]=e.clientX;f[1]=e.clientY;moved+=Math.abs(x)+Math.abs(y);
  if(moved<6)return;if(fingers.size>1)sy+=y/fingers.size;else if(most===1){const s=1.6+Math.min(2.4,Math.hypot(x,y)/9);dx+=x*s;dy+=y*s}pump()};
-pad.onpointerup=pad.onpointercancel=e=>{fingers.delete(e.pointerId);if(!fingers.size&&moved<8&&most===1&&Date.now()-at<500&&e.type==='pointerup')send('click')};
-const text=()=>{const v=$('text').value.replace(/\s+/g,' ');$('text').value='';return v};
-const go=()=>{const v=text();if(v.trim()){send('open '+v.trim());$('text').blur()}};
-$('open').onclick=go;$('text').onkeydown=e=>{if(e.key==='Enter')go()};$('type').onclick=()=>{const v=text();if(v)send('text '+v)};
-$('enter').onclick=()=>send('enter');$('del').onclick=()=>send('del');$('bar').onclick=()=>send('bar');$('go').onclick=connect;$('code').onkeydown=e=>{if(e.key==='Enter')connect()};
+pad.onpointerup=pad.onpointercancel=e=>{fingers.delete(e.pointerId);if(!fingers.size&&moved<8&&most===1&&Date.now()-at<500&&e.type==='pointerup'){force=false;send('click');if(live){last=[];T.value=Z}soon()}};
+// While something on the projector takes text, every letter goes there as it is typed. The invisible first
+// character lets Delete be noticed when the field looks empty: phones report no key for that.
+const Z='\u200b',T=$('text');let live=false,force=false,last=[];
+function setLive(v){live=v;last=[];T.value=v?Z:'';$('lab').textContent=v?'Type here. It appears on the projector.':'Search or open a site';$('find').hidden=v;$('edit').hidden=!v;T.classList.toggle('live',v)}
+T.oninput=()=>{if(!live)return;const had=T.value.includes(Z),v=[...T.value.replaceAll(Z,'')];if(!had&&!last.length&&!v.length)queue.push('del');
+ let n=0;while(n<v.length&&n<last.length&&v[n]===last[n])n++;for(let i=n;i<last.length;i++)queue.push('del');const add=v.slice(n).join('');if(add)queue.push('type '+encodeURIComponent(add));
+ last=v;if(!had)T.value=Z+v.join('');pump()};
+const enter=()=>{send('enter');last=[];T.value=Z;soon()},soon=()=>{for(const t of[350,900])setTimeout(()=>pump(true),t)};
+const text=()=>{const v=T.value.replaceAll(Z,'').replace(/\s+/g,' ');T.value='';return v};
+const go=()=>{const v=text();if(v.trim()){send('open '+v.trim());T.blur()}};
+$('open').onclick=go;T.onkeydown=e=>{if(e.key==='Enter')live?enter():go()};$('live').onclick=()=>{force=true;setLive(true);T.focus()};
+$('enter').onclick=enter;$('del').onclick=()=>{if(last.length){last.pop();T.value=Z+last.join('')}send('del')};$('bar').onclick=()=>{send('bar');soon()};$('go').onclick=connect;$('code').onkeydown=e=>{if(e.key==='Enter')connect()};
 setInterval(()=>{if(!$('remote').hidden&&!document.hidden)pump(true)},2000);
 const c=location.hash.slice(1);if(/^\d{4}$/.test(c)){history.replaceState(null,'','/');$('code').value=c;connect()}else if(store.get())start();
 </script></body></html>

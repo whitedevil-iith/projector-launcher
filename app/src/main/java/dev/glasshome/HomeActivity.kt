@@ -37,7 +37,7 @@ class HomeActivity : GlassActivity() {
     }
     private var below = false
     private var shown: List<String>? = null
-    private val tick = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!below && checkLook()) return; showTime(); checkCountry(); decorate() } }
+    private val tick = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!below && checkLook()) return; showTime(); showStatus(); checkCountry(); decorate(); saver?.move() } }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -142,7 +142,23 @@ class HomeActivity : GlassActivity() {
 
     override fun onRequestPermissionsResult(request: Int, names: Array<String>, results: IntArray) { feed.clear(); if (below) fillFeed() }
 
+    // A dim clock when nobody has pressed a key for a while. It moves every minute, so nothing burns in.
+    private var saver: SaverView? = null
+    private var waking = false
+    private val saverDue = Runnable {
+        if (saver == null && !counting && preview == null && Personal.isOn(this, Personal.SAVER)) {
+            endShow(); saver = SaverView(this, theme).also { it.elevation = Ui.pxf(50f); stage.addView(it, FrameLayout.LayoutParams(FILL, FILL)) }
+        }
+    }
+    private fun awake() { stage.removeCallbacks(saverDue); stage.postDelayed(saverDue, 180_000) }
+    private fun endSaver() { saver?.let { stage.removeView(it) }; saver = null }
+    override fun onResume() { super.onResume(); awake() }
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        awake()
+        // The key that wakes home does nothing else.
+        if (saver != null && e.action == KeyEvent.ACTION_DOWN) { endSaver(); waking = true }
+        if (waking) { if (e.action == KeyEvent.ACTION_UP) waking = false; return true }
         val vertical = e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN || e.keyCode == KeyEvent.KEYCODE_DPAD_UP
         if (below) {
             if (vertical) {
@@ -209,13 +225,14 @@ class HomeActivity : GlassActivity() {
     }
 
     override fun onStop() { audio.unregisterAudioDeviceCallback(speakers); network.stop(); unregisterReceiver(tick)
-        greeting.removeCallbacks(second); big?.visibility = View.GONE; endShow(); preview = null; previewFrom = null
+        greeting.removeCallbacks(second); counting = false; endSaver(); stage.removeCallbacks(saverDue); big?.visibility = View.GONE; endShow(); preview = null; previewFrom = null
         super.onStop()
     }
 
     // Festivals
 
     private var theme: Festival? = null
+    private var face: String? = null
     private val decor = ArrayList<View>()
     private var show: ShowView? = null
 
@@ -224,19 +241,13 @@ class HomeActivity : GlassActivity() {
         val today = java.time.LocalDate.now()
         val birthdays = Personal.birthdays(this)
         val now = preview?.first ?: Festival.of(today, Personal.festivals(this), birthdays)
-        val names = if (now == Festival.BIRTHDAY) preview?.let { listOf(it.second).filter(String::isNotEmpty) } ?: birthdays.filter { it.on(today) }.map { it.name } else emptyList()
-        greeting.text = when {
-            preview == null && greeting.text.startsWith("New Year in") && big?.visibility != View.GONE && java.time.LocalTime.now().minute == 59 -> greeting.text
-            preview == null && !Personal.isOn(this, Personal.GREETING) -> ""
-            names.isNotEmpty() -> "Happy birthday, ${Festival.names(names)}!"
-            // The days before New Year are for looking forward to it.
-            now == Festival.NEW_YEAR && preview == null && today.monthValue == 12 -> "New Year's Eve"
-            now != null -> "${now.greeting}!"
-            else -> java.time.LocalTime.now().hour.let { if (it in 5..11) "Good morning" else if (it in 12..16) "Good afternoon" else "Good evening" }
-        }
+        val mine = preview?.second ?: birthdays.filter { it.kind == now && it.on(today) }.let { l -> l.find { it.photo != null } ?: l.firstOrNull() }
+        // The last minute of the year writes its own line.
+        if (!counting) greeting.text = preview?.let { (f, day) -> Festival.greet(f, listOfNotNull(day?.name)) }
+            ?: if (Personal.isOn(this, Personal.GREETING)) Festival.line(today, java.time.LocalTime.now().hour, Personal.festivals(this), birthdays) else ""
         if (preview != null) say("This is a preview. Press Back to return.")
-        if (now == theme) { if (preview != null && now != null) play(now); return }
-        theme = now
+        if (now == theme && mine?.photo == face) { if (preview != null && now != null) play(now); return }
+        theme = now; face = mine?.photo
         decor.forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }; decor.clear(); endShow()
         share.onSelect = shareSelect; browser.onSelect = browserSelect
         if (now == null) return
@@ -245,6 +256,7 @@ class HomeActivity : GlassActivity() {
         add(share, a, 452, 92, 214, 214); add(browser, b, 296, 142, 160, 160)
         share.onSelect = { shareSelect?.invoke(it); if (it) a.greet() }
         browser.onSelect = { browserSelect?.invoke(it); if (it) b.greet() }
+        face?.let { android.graphics.BitmapFactory.decodeFile(Personal.photo(this, it).path) }?.let { add(share, PhotoView(this, it, Ui.px(150)), 296, 22, 150, 150) }
         val edge = TrimView(this, now, false)
         add(shelf, edge, 0, -30, 1184, 48); edge.appear()
         add(front, TrimView(this, now, true), 26, -8, 70, 70)
@@ -261,11 +273,13 @@ class HomeActivity : GlassActivity() {
 
     // The last minute of the year.
     private var big: TextView? = null
+    private var counting = false
     private val second = Runnable { countDown() }
     private fun countDown() {
         greeting.removeCallbacks(second)
         val t = java.time.LocalDateTime.now()
         if (t.monthValue == 12 && t.dayOfMonth == 31 && t.hour == 23 && t.minute == 59 && Personal.isOn(this, Festival.NEW_YEAR.name)) {
+            counting = true
             val left = 60 - t.second
             greeting.text = "New Year in $left"
             if (left <= 10 && !below) {
@@ -273,12 +287,13 @@ class HomeActivity : GlassActivity() {
                 n.text = "$left"; n.visibility = View.VISIBLE
             }
             greeting.postDelayed(second, 1000L - t.nano / 1_000_000 + 5)
-        } else if (big?.visibility == View.VISIBLE) { big?.visibility = View.GONE; showTime(); decorate(); play(Festival.NEW_YEAR) }
+        } else if (counting) { counting = false; big?.visibility = View.GONE; showTime(); decorate(); play(Festival.NEW_YEAR) }
     }
 
     /** Trouble first, then the connected speaker, otherwise nothing. */
     private fun showStatus() {
-        status.text = if (NetworkWatch.address(this) == null) "No Wi-Fi"
+        val sleep = SleepTimer.left(this)
+        status.text = if (NetworkWatch.address(this) == null) "No Wi-Fi" else if (sleep > 0) "Dark in $sleep min"
             else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }?.productName ?: ""
     }
 
@@ -319,8 +334,8 @@ class HomeActivity : GlassActivity() {
     private val base = HashMap<View, ((Boolean) -> Unit)?>()
 
     companion object {
-        /** A theme to try out, with a name for birthdays. Ends when home is left. */
-        var preview: Pair<Festival, String>? = null
+        /** A theme to try out, with the person for special days. Ends when home is left. */
+        var preview: Pair<Festival, Birthday?>? = null
         /** The screen the try-out was started from; Back returns there. */
         var previewFrom: Intent? = null
         private var lastShow: Festival? = null
@@ -335,3 +350,21 @@ class HomeActivity : GlassActivity() {
 }
 
 fun component(pkg: String, cls: String) = Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, if (cls.startsWith(".")) pkg + cls else cls))
+
+private class SaverView(c: Context, theme: Festival?) : FrameLayout(c) {
+    private val group = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+    private val time = text(c, "", 150, 500, 0xFF8B90A0.toInt()).apply { fontFeatureSettings = "tnum" }
+    private val date = text(c, "", 34, 400, 0xFF6F7482.toInt())
+    init {
+        setBackgroundColor(0xFF000000.toInt())
+        if (theme != null) group.addView(CharacterView(c, theme, true).apply { alpha = .45f }, LinearLayout.LayoutParams(Ui.px(130), Ui.px(130)))
+        group.addView(time, LinearLayout.LayoutParams(WRAP, WRAP)); group.addView(date, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = Ui.px(6) })
+        addView(group, LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        alpha = 0f; animate().alpha(1f).duration = 1200
+        move()
+    }
+    fun move() {
+        time.text = DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", Date()); date.text = DateFormat.format("EEEE d MMMM", Date())
+        group.translationX = Ui.pxf(kotlin.random.Random.nextInt(-330, 331).toFloat()); group.translationY = Ui.pxf(kotlin.random.Random.nextInt(-140, 141).toFloat())
+    }
+}

@@ -4,10 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
-import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.View
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -16,7 +13,7 @@ private val DAY = DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.UK)
 private val DAY_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.UK)
 private fun Birthday.date(): String = LocalDate.of(2024, month, day).format(DAY)
 
-/** Settings, Personalise: festival themes, birthdays, greeting and night dimming. */
+/** Settings pages: Personalise, special days, sleep timer and kids mode. */
 class PersonaliseActivity : PaneActivity() {
     private var at = 0
 
@@ -25,6 +22,9 @@ class PersonaliseActivity : PaneActivity() {
         when (intent.getStringExtra("page")) {
             "festivals" -> festivals()
             "birthdays" -> birthdays()
+            "sleep" -> sleep()
+            "kids" -> kids()
+            "kidsApps" -> kidsApps()
             "birthday" -> birthday(intent.getIntExtra("index", -1))
             else -> top()
         }
@@ -37,10 +37,13 @@ class PersonaliseActivity : PaneActivity() {
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("at", rows.indexOfChild(rows.focusedChild).coerceAtLeast(0)) }
 
     private fun page(name: String, index: Int = -1) = Intent(this, PersonaliseActivity::class.java).putExtra("page", name).putExtra("index", index)
-    private fun link(name: String, about: String, side: String = "", action: () -> Unit) = row(name, select = { explain(about) }, action = action).apply {
+    private fun link(name: String, about: String, side: String = "", action: () -> Unit) = row(name, select = { leavePhoto(); explain(about) }, action = action).apply {
         addView(label(name, 30), LinearLayout.LayoutParams(0, WRAP, 1f))
         if (side.isNotEmpty()) addView(label(side, 24, SOFT, DIM_INK, 400))
     }
+
+    /** The page for sending a photo runs only while its row is selected. */
+    private fun leavePhoto() = stopServer()
 
     private fun toggle(name: String, key: String, about: () -> String, extra: () -> Unit = {}) {
         fun state() = if (Personal.isOn(this, key)) "On" else "Off"
@@ -53,10 +56,61 @@ class PersonaliseActivity : PaneActivity() {
 
     private fun top() {
         panes("Personalise")
-        link("Birthdays", "Add names and dates. On the day, home shows a cake, balloons and the person's name.") { startActivity(page("birthdays")) }
+        link("Special days", "Add birthdays, anniversaries and other days. On the day, home shows a cake or flowers and the name.") { startActivity(page("birthdays")) }
         link("Festival themes", "Characters and a short animation on home around each festival. Choose which ones you want.") { startActivity(page("festivals")) }
-        toggle("Greeting", Personal.GREETING, { "Shows \"Good evening\" or a festival greeting under the clock." })
+        toggle("Greeting", Personal.GREETING, { "Shows \"Good evening\", what is coming up, or a festival greeting under the clock." })
+        toggle("Clock screensaver", Personal.SAVER, { "Shows a dim clock after three minutes without a key press on home." })
         toggle("Night dimming", Personal.NIGHT, { "Makes the wallpaper darker from 8 in the evening until 6 in the morning." })
+    }
+
+    private fun sleep() {
+        panes("Sleep timer")
+        fun choose(m: Int) { SleepTimer.set(this, m); say(if (m == 0) "Sleep timer is off" else "Going dark in $m minutes"); recreate() }
+        val left = SleepTimer.left(this)
+        val blocked = if (android.provider.Settings.canDrawOverlays(this)) "" else "\n\nGlass Home is not allowed to show over other apps yet, so it may only pause them."
+        for (m in SleepTimer.CHOICES) link("$m minutes", "After $m minutes, pauses what is playing and shows a black screen.\n\nThe lamp stays on until the projector's own sleep setting turns it off.$blocked") { choose(m) }
+        link("Off", if (left > 0) "Going dark in $left minutes.\n\nPress OK to stop the timer." else "The timer is off.") { choose(0) }
+    }
+
+    private fun kids() {
+        panes("Kids mode")
+        val apps = Kids.apps(this).filter { Apps.intent(this, it) != null }
+        val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
+        link("Start", "Shows only the apps you chose. No browser, sharing or settings. Leaving needs the PIN.\n\nA simple barrier, not a lock." +
+            if (home) "" else "\n\nThe Home button still opens the old home screen. Change that first in Settings, Home button.") {
+            when {
+                apps.isEmpty() -> say("Choose the apps first.")
+                Kids.pin(this) == null -> say("Set a PIN first.")
+                else -> { Kids.start(this); startActivity(Intent(this, KidsActivity::class.java)); finish() }
+            }
+        }
+        link("Apps", "Choose up to ${Kids.MAX} apps.", if (apps.isEmpty()) "None" else "${apps.size}") { startActivity(page("kidsApps")) }
+        link("PIN", if (Kids.pin(this) == null) "Four digits, needed to leave kids mode." else "A PIN is set. Press OK to choose a new one.", if (Kids.pin(this) == null) "Not set" else "Set") { startActivity(Intent(this, PinActivity::class.java)) }
+    }
+
+    private fun kidsApps() {
+        panes("Apps for kids")
+        explain("")
+        Apps.worker.execute {
+            val all = Apps.all(this)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                for (a in all) {
+                    fun on() = a.pkg in Kids.apps(this)
+                    fun hint() = explain("Press OK to ${if (on()) "remove ${a.name} from" else "add ${a.name} to"} kids mode.")
+                    lateinit var mark: android.widget.TextView
+                    row(a.name, select = ::hint) {
+                        val now = Kids.apps(this).filter { Apps.intent(this, it) != null }
+                        if (!on() && now.size >= Kids.MAX) say("That is the most kids mode can show.") else Kids.setApps(this, if (on()) now - a.pkg else now + a.pkg)
+                        mark.text = if (on()) "On" else ""; hint()
+                    }.apply {
+                        addView(IconView(context, a.icon, a.name.take(1), 48), LinearLayout.LayoutParams(Ui.px(48), Ui.px(48)).apply { marginEnd = Ui.px(20) })
+                        addView(label(a.name, 28), LinearLayout.LayoutParams(0, WRAP, 1f)); mark = label(if (on()) "On" else "", 26, SOFT, DIM_INK, 400); addView(mark)
+                    }
+                }
+                rows.getChildAt(0)?.requestFocus()
+            }
+        }
     }
 
     private var preview: Festival? = null
@@ -66,7 +120,7 @@ class PersonaliseActivity : PaneActivity() {
         val today = LocalDate.now()
         for (f in Festival.values()) toggle(f.title, f.name, {
             val day = f.next(today)
-            (if (f == Festival.BIRTHDAY) "On the birthdays you added." else if (day == null) "No date known yet. A later update adds it." else "Next: ${day.format(DAY_YEAR)}.") + "\n\nPress Right to see it on home."
+            (if (f.personal) "On the days you added." else if (day == null) "No date found." else "Next: ${day.format(DAY_YEAR)}.") + "\n\nPress Right to see it on home."
         }) {
             preview = f
             val a = CharacterView(this, f, true); val b = CharacterView(this, f, false)
@@ -75,25 +129,42 @@ class PersonaliseActivity : PaneActivity() {
     }
 
     private fun birthdays() {
-        panes("Birthdays")
+        panes("Special days")
         val all = Personal.birthdays(this)
-        link("Add birthday", if (all.isEmpty()) "Type a name, then choose the date.\n\nNames stay on this projector." else "Type a name, then choose the date.") {
-            if (all.size >= Personal.MAX) say("The list is full. Remove a birthday first.") else startActivity(BirthdayActivity.of(this, -1, ""))
-        }
-        all.forEachIndexed { i, b -> link(b.name, "${b.name}'s birthday is on ${b.date()}.\n\nPress OK to change or remove it.", b.date()) { startActivity(page("birthday", i)) } }
+        for ((kind, name, about) in listOf(Triple(Festival.BIRTHDAY, "Add birthday", "Type a name, then choose the date."), Triple(Festival.ANNIVERSARY, "Add anniversary", "Type the names, then choose the date."),
+            Triple(Festival.SPECIAL, "Add other day", "Anything you want to be reminded of every year, such as \"Diwali party\".")))
+            link(name, if (all.isEmpty()) "$about\n\nNames stay on this projector. A paired phone can type them." else about) {
+                if (all.size >= Personal.MAX) say("The list is full. Remove a day first.") else startActivity(BirthdayActivity.of(this, -1, "", kind))
+            }
+        all.forEachIndexed { i, b -> link(b.name, "${b.what} is on ${b.date()}.\n\nPress OK to change or remove it.", b.date()) { startActivity(page("birthday", i)) } }
     }
+
+    private var server: LocalServer? = null
+    private fun stopServer() { server?.close(); server = null }
+    override fun onStop() { stopServer(); super.onStop() }
 
     private fun birthday(i: Int) {
         val b = Personal.birthdays(this).getOrNull(i)
-        if (b == null) { panes("Birthdays"); finish(); return }
+        if (b == null) { panes("Special days"); finish(); return }
         panes(b.name)
-        link("Name", "Now: ${b.name}") { startActivity(BirthdayActivity.of(this, i, "name")) }
-        link("Date", "Now: ${b.date()}") { startActivity(BirthdayActivity.of(this, i, "date")) }
-        link("Show on home", "See how home looks on ${b.name}'s birthday.") { show(Festival.BIRTHDAY, b.name) }
+        link("Name", "Now: ${b.name}") { startActivity(BirthdayActivity.of(this, i, "name", b.kind)) }
+        link("Date", "Now: ${b.date()}") { startActivity(BirthdayActivity.of(this, i, "date", b.kind)) }
+        fun set(photo: String?) = Personal.setBirthdays(this, Personal.birthdays(this).map { if (it == b) b.copy(photo = photo) else it })
+        row("Photo", select = {
+            stopServer()
+            server = phoneUpload(SendPage("Send a photo of ${b.name}".replace(Regex("[<>&{}]"), ""), "Use this photo", 600, 600, crop = true), if (b.photo == null) "It shows on home on the day." else "There is a photo already. Press OK to remove it, or send a new one.") { data ->
+                val name = "${System.currentTimeMillis()}.jpg"
+                if (Photos.save(data, Personal.photo(this, name), 400, 400, true)) { set(name); runOnUiThread { if (!isDestroyed) { say("Photo saved"); recreate() } }; Reply(200, "Done. The photo is on the projector.") }
+                else Reply(415, "This file could not be used. Try another photo.")
+            }
+        }) { if (b.photo != null) { set(null); recreate() } else say("Open the address on your phone") }.apply {
+            addView(label("Photo", 30), LinearLayout.LayoutParams(0, WRAP, 1f)); addView(label(if (b.photo == null) "None" else "Added", 24, SOFT, DIM_INK, 400))
+        }
+        link("Show on home", "See how home looks on the day.") { show(b.kind, b) }
         var sure = false
-        row("Remove", select = { sure = false; explain("Remove ${b.name}'s birthday.") }) {
-            if (!sure) { sure = true; explain("Press OK again to remove ${b.name}'s birthday.") }
-            else { 
+        row("Remove", select = { stopServer(); sure = false; explain("Remove ${b.what}.") }) {
+            if (!sure) { sure = true; explain("Press OK again to remove ${b.what}.") }
+            else {
                 Personal.setBirthdays(this, Personal.birthdays(this) - b)
                 // After a preview the list is no longer underneath.
                 if (intent.getBooleanExtra("alone", false)) startActivity(page("birthdays"))
@@ -102,8 +173,8 @@ class PersonaliseActivity : PaneActivity() {
         }.apply { addView(label("Remove", 30)) }
     }
 
-    private fun show(f: Festival, name: String) {
-        HomeActivity.preview = f to name
+    private fun show(f: Festival, day: Birthday?) {
+        HomeActivity.preview = f to day
         HomeActivity.previewFrom = Intent(intent).putExtra("at", rows.indexOfChild(rows.focusedChild)).putExtra("alone", true)
         startActivity(Intent(this, HomeActivity::class.java))
     }
@@ -111,15 +182,16 @@ class PersonaliseActivity : PaneActivity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val f = preview
         if (f == null || e.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return super.dispatchKeyEvent(e)
-        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) show(f, Personal.birthdays(this).firstOrNull()?.name ?: "")
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) show(f, Personal.birthdays(this).find { it.kind == f })
         return true
     }
 }
 
-/** Types a name and picks a date, both with the remote. */
-class BirthdayActivity : GlassActivity() {
+/** Types a name and picks a date. */
+class BirthdayActivity : TypingActivity() {
     private var index = -1
     private var only = ""
+    private var kind = Festival.BIRTHDAY
     private var name = ""
     private var month = 1
     private var day = 1
@@ -127,43 +199,36 @@ class BirthdayActivity : GlassActivity() {
     private var column = 0
     private var fresh = false // A press that began on the previous step must not act on this one.
     private lateinit var panel: GlassView
-    private var keyboard: KeyboardView? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        index = intent.getIntExtra("index", -1); only = intent.getStringExtra("only").orEmpty()
+        index = intent.getIntExtra("index", -1); only = intent.getStringExtra("only").orEmpty(); kind = Festival.valueOf(intent.getStringExtra("kind") ?: "BIRTHDAY")
         val old = Personal.birthdays(this).getOrNull(index)
         val today = LocalDate.now()
         name = old?.name ?: ""; month = old?.month ?: today.monthValue; day = old?.day ?: today.dayOfMonth
         picking = only == "date"
         state?.let { name = it.getString("name", name); month = it.getInt("month"); day = it.getInt("day"); picking = it.getBoolean("picking") }
-        stage.isFocusableInTouchMode = true; stage.requestFocus()
-        draw()
+        if (picking) draw() else askName()
     }
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString("name", name); out.putInt("month", month); out.putInt("day", day); out.putBoolean("picking", picking) }
 
-    private lateinit var field: android.widget.TextView
+    private fun askName() {
+        picking = false
+        ask(when (kind) { Festival.BIRTHDAY -> "Whose birthday is it?"; Festival.ANNIVERSARY -> "Whose anniversary is it?"; else -> "What day is it?" },
+            "Choose Next when the name is done. A paired phone can type here too.", name, 30, names = true) { typed ->
+            if (typed.isEmpty()) say("Type a name first.")
+            else { name = typed; if (only == "name") save() else { picking = true; fresh = true; draw() } }
+        }
+    }
 
     private fun draw() {
-        stage.removeAllViews()
+        stopAsking()
         panel = GlassView(this)
-        if (!picking) {
-            stage.put(panel, 190, 40, 900, 270)
-            panel.put(text(this, "Whose birthday is it?", 44, 650), 48, 40, WRAP, WRAP)
-            field = text(this, "", 40, 500).apply { maxLines = 1; gravity = Gravity.CENTER_VERTICAL; background = rounded(CHIP, 24); setPadding(Ui.px(28), 0, Ui.px(28), 0); ellipsize = android.text.TextUtils.TruncateAt.START }
-            panel.put(field, 48, 118, 804, 84)
-            panel.put(text(this, "Choose Next when the name is done.", 24, 400, SOFT), 48, 218, WRAP, WRAP)
-            keyboard = KeyboardView(this).apply { names = true; reset(name.isEmpty()); onText = { type(it) }; onDelete = { name = name.dropLast(1); drawName() }; onEnter = { next() } }
-            stage.put(keyboard!!, 190, 336, 900, 350)
-            drawName()
-        } else {
-            keyboard = null
-            stage.put(panel, 190, 90, 900, 540)
-            panel.put(text(this, "When is $name's birthday?", 44, 650).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, 48, 40, 804, WRAP)
-            val shown = LocalDate.of(2024, month, day)
-            wheel(110, 240, "$day", column == 0); wheel(390, 400, shown.format(DateTimeFormatter.ofPattern("MMMM", java.util.Locale.UK)), column == 1)
-            panel.put(text(this, "Up and Down change it, Left and Right switch between day and month.\nPress OK to save.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.3f); gravity = Gravity.CENTER }, 0, 436, FILL, WRAP)
-        }
+        stage.put(panel, 190, 90, 900, 540)
+        panel.put(text(this, "When is ${Birthday(name, month, day, kind).what}?", 44, 650).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, 48, 40, 804, WRAP)
+        val shown = LocalDate.of(2024, month, day)
+        wheel(110, 240, "$day", column == 0); wheel(390, 400, shown.format(DateTimeFormatter.ofPattern("MMMM", java.util.Locale.UK)), column == 1)
+        panel.put(text(this, "Up and Down change it, Left and Right switch between day and month.\nPress OK to save.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.3f); gravity = Gravity.CENTER }, 0, 436, FILL, WRAP)
     }
 
     private fun wheel(x: Int, w: Int, value: String, on: Boolean) {
@@ -174,45 +239,21 @@ class BirthdayActivity : GlassActivity() {
         arrow(332, 0f)
     }
 
-    private fun type(s: String) {
-        if (s == " " && (name.isEmpty() || name.endsWith(" "))) return
-        if (name.length + s.length > 24) return say("The name is too long.")
-        name += s; drawName()
-    }
-    private fun drawName() { field.text = "$name|" }
-
-    private fun next() {
-        name = name.trim()
-        if (name.isEmpty()) { drawName(); return say("Type a name first.") }
-        if (only == "name") save() else { picking = true; fresh = true; draw() }
-    }
-
     private fun save() {
-        val all = Personal.birthdays(this).toMutableList(); val b = Birthday(name, month, day)
-        if (index in all.indices) all[index] = b else all.add(b)
+        val all = Personal.birthdays(this).toMutableList()
+        if (index in all.indices) all[index] = all[index].copy(name = name, month = month, day = day) else all.add(Birthday(name, month, day, kind))
         Personal.setBirthdays(this, all)
         finish()
     }
 
+    override fun back() { if (picking && only.isEmpty()) askName() else finish() }
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val down = e.action == KeyEvent.ACTION_DOWN; val code = e.keyCode
-        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
-            if (!down && !e.isCanceled) { if (picking && only.isEmpty()) { picking = false; draw() } else finish() }
-            return true
-        }
-        val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
-        val k = keyboard
-        if (k != null) {
-            if (e.device?.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC && (e.unicodeChar > 31 || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_DEL)) {
-                if (down) when (code) { KeyEvent.KEYCODE_ENTER -> if (e.repeatCount == 0) next(); KeyEvent.KEYCODE_DEL -> { name = name.dropLast(1); drawName() }; else -> type(String(Character.toChars(e.unicodeChar))) }
-                return true
-            }
-            return if (down && !(ok && e.repeatCount > 0) && k.press(code)) true else super.dispatchKeyEvent(e)
-        }
-        if (ok) { if (down && e.repeatCount == 0) fresh = false; if (!down && !fresh) save(); return true }
-        val step = when (code) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> 0 }
+        if (!picking || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(e)
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) { if (down && e.repeatCount == 0) fresh = false; if (!down && !fresh) save(); return true }
         if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) { if (down) { column = if (code == KeyEvent.KEYCODE_DPAD_LEFT) 0 else 1; draw() }; return true }
-        if (step == 0) return super.dispatchKeyEvent(e)
+        val step = when (code) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> return super.dispatchKeyEvent(e) }
         if (down) {
             if (column == 0) day = (day - 1 + step).mod(Festival.longest(month)) + 1
             else { month = (month - 1 + step).mod(12) + 1; day = minOf(day, Festival.longest(month)) }
@@ -221,5 +262,5 @@ class BirthdayActivity : GlassActivity() {
         return true
     }
 
-    companion object { fun of(c: Context, index: Int, only: String) = Intent(c, BirthdayActivity::class.java).putExtra("index", index).putExtra("only", only) }
+    companion object { fun of(c: Context, index: Int, only: String, kind: Festival) = Intent(c, BirthdayActivity::class.java).putExtra("index", index).putExtra("only", only).putExtra("kind", kind.name) }
 }

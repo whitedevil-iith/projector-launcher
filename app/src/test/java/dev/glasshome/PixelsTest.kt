@@ -77,7 +77,13 @@ class PixelsTest {
     @Test fun qrHasTheRightShape() {
         val q = Qr.encode("http://192.168.0.6:8088/#1234")
         assertEquals(29, q.size); assertTrue(q[0][0] && q[0][28] && q[28][0] && !q[7][7])
+        val wifi = Qr.wifi("Home; \"5G\"", "pa:ss\\word,1".padEnd(63, 'x'))
+        assertEquals("WIFI:T:WPA;S:Home\\; \\\"5G\\\";P:pa\\:ss\\\\word\\,1", wifi.substringBefore("xxx"))
+        assertEquals("WIFI:T:nopass;S:Cafe;;", Qr.wifi("Cafe", ""))
+        assertEquals(41, Qr.encode(wifi).size)
         val out = System.getenv("QR_OUT") ?: return
-        java.io.File(out).writeText("P1\n37 37\n" + (-4 until 33).joinToString("\n") { y -> (-4 until 33).joinToString(" ") { x -> if (q.getOrNull(y)?.getOrNull(x) == true) "1" else "0" } })
+        for ((name, m) in listOf("small" to q, "large" to Qr.encode(wifi))) { val r = -4 until m.size + 4
+            java.io.File(out, "$name.pbm").writeText("P1\n${m.size + 8} ${m.size + 8}\n" + r.joinToString("\n") { y -> r.joinToString(" ") { x -> if (m.getOrNull(y)?.getOrNull(x) == true) "1" else "0" } }) }
+        java.io.File(out, "large.txt").writeText(wifi)
     }
 }

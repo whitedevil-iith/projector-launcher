@@ -36,6 +36,25 @@ abstract class PaneActivity : GlassActivity() {
         detail.removeAllViews()
         detail.put(text(this, s, 34).apply { setLineSpacing(0f, 1.25f) }, 48, 48, 580, WRAP)
     }
+
+    protected class SendPage(val title: String, val button: String, val w: Int, val h: Int, val crop: Boolean, val many: Boolean = false)
+
+    /** Shows how to send photos from a phone and starts the page for it. The caller closes it. */
+    protected fun phoneUpload(p: SendPage, note: String, onPhoto: (ByteArray) -> Reply): LocalServer? {
+        val ip = NetworkWatch.address(this)
+        if (ip == null) { explain("Connect the projector to Wi-Fi in Settings first."); return null }
+        val page = assets.open("send.html").bufferedReader().readText().replace("{{TITLE}}", p.title).replace("{{BUTTON}}", p.button)
+            .replace("{{W}}", "${p.w}").replace("{{H}}", "${p.h}").replace("{{CROP}}", "${p.crop}").replace("{{MANY}}", if (p.many) "multiple" else "")
+        val s = try { LocalServer(ip, 8080, Reply(200, page, LocalServer.HTML)) { data, _ -> onPhoto(data) } }
+            catch (_: java.io.IOException) { explain("Could not start. Check the Wi-Fi and open this screen again."); return null }
+        detail.removeAllViews()
+        detail.put(text(this, "On a phone using the same Wi-Fi, open:", 28, 400, SOFT), 48, 52, 600, WRAP)
+        detail.put(text(this, "${ip.hostAddress}:${s.port}", 52, 650), 48, 100, 620, WRAP)
+        detail.put(text(this, "Then type this code:", 28, 400, SOFT), 48, 220, 600, WRAP)
+        detail.put(text(this, s.code, 96, 650).apply { fontFeatureSettings = "tnum"; letterSpacing = .08f }, 48, 262, 600, WRAP)
+        detail.put(text(this, note, 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f); gravity = Gravity.BOTTOM }, 48, 506, 600, 74)
+        return s
+    }
 }
 
 class ListActivity : PaneActivity() {
@@ -55,7 +74,10 @@ class ListActivity : PaneActivity() {
         val pm = packageManager
         listOf(
             Triple("Picture size and shape", "Make the picture bigger or smaller, or straighten slanted edges.", component("ashd.rockchip.keystone", ".MainActivity")),
-            Triple("Personalise", "Birthdays, festival themes, greeting and night dimming.", Intent(this, PersonaliseActivity::class.java)),
+            Triple("Personalise", "Special days, festival themes, greeting, clock screensaver and night dimming.", Intent(this, PersonaliseActivity::class.java)),
+            Triple("Sleep timer", "Pause what is playing and go dark after a while.", Intent(this, PersonaliseActivity::class.java).putExtra("page", "sleep")),
+            Triple("Kids mode", "Show only the apps you choose until a PIN is typed.", Intent(this, PersonaliseActivity::class.java).putExtra("page", "kids")),
+            Triple("Photo slideshow", "Send photos from your phone and play them on the wall.", Intent(this, PhotosActivity::class.java)),
             Triple("Wallpaper", "Use your own photo behind the glass.", Intent(this, WallpaperActivity::class.java)),
             Triple("Suggestions", "Choose which apps show suggestions below the home screen.", of(this, "suggestions")),
             Triple("Uninstall apps", "Remove apps you no longer use.", of(this, "remove")),

@@ -15,6 +15,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 private const val DARK = 0xFF2A1B1B.toInt()
+private val ONAM = intArrayOf(0xFFFF6A2C.toInt(), 0xFFFFC93C.toInt(), 0xFFC02A6A.toInt(), 0xFFFFF6EA.toInt())
 private val FLAME = listOf(1f to 0xFFFF8A1F.toInt(), .68f to 0xFFFFC93C.toInt(), .36f to 0xFFFFF3C4.toInt())
 private val BRIGHT = intArrayOf(0xFFFF4D6D.toInt(), 0xFFFFC93C.toInt(), 0xFF3DDC97.toInt(), 0xFF3FA9FF.toInt(), 0xFFB66DFF.toInt(), 0xFFFF8A3D.toInt())
 
@@ -68,6 +69,10 @@ private class Pen {
         dot(x, y - 55 * s, 7 * s, stripe)
     }
 
+    fun heart(x: Float, y: Float, s: Float, color: Int) = shape(color) {
+        moveTo(x, y + 44 * s); cubicTo(x - 74 * s, y - 2 * s, x - 42 * s, y - 56 * s, x, y - 22 * s); cubicTo(x + 42 * s, y - 56 * s, x + 74 * s, y - 2 * s, x, y + 44 * s); close()
+    }
+
     fun balloon(x: Float, y: Float, s: Float, color: Int, footX: Float, footY: Float) {
         line(0x99FFFFFF.toInt(), 1.8f) { moveTo(x, y + 32 * s); quadTo(x - 6 * s, (y + footY) / 2 + 10, footX, footY) }
         shape(color) { moveTo(x - 5 * s, y + 35 * s); lineTo(x, y + 27 * s); lineTo(x + 5 * s, y + 35 * s); close() }
@@ -111,7 +116,43 @@ class CharacterView(c: Context, private val festival: Festival, private val main
             shape(RED) { moveTo(60f, 58f); quadTo(74f, 14f, 112f, 14f); quadTo(146f, 16f, 154f, 48f); quadTo(136f, 34f, 132f, 40f); lineTo(140f, 58f); close() }
             box(56f, 48f, 144f, 65f, 9f, WHITE); dot(155f, 52f, 10f, WHITE)
         }
-        Festival.NEW_YEAR -> turned(w * 9, 100f, 180f) {
+        Festival.ANNIVERSARY -> {
+            c.translate(0f, -abs(w) * 8)
+            turned(-10f - w * 6, 66f, 120f) { heart(68f, 104f, 1.25f, 0xFFFF5A7A.toInt()); face(68f, 98f, 1f) }
+            turned(10f + w * 6, 140f, 130f) { heart(138f, 128f, 1.08f, 0xFFFF8FB5.toInt()); face(138f, 122f, .9f) }
+            heart(108f, 34f, .3f, 0xFFFFC2D8.toInt()); heart(30f, 40f, .22f, 0xFFFF8FB5.toInt())
+        }
+        Festival.EID_FITR, Festival.EID_ADHA -> {
+            dot(100f, 96f, 84f + abs(w) * 8, 0x1FFFE9A8)
+            shape(0xFF2F8F7A.toInt()) { moveTo(20f, 196f); lineTo(20f, 146f); lineTo(58f, 146f); quadTo(56f, 118f, 100f, 96f); quadTo(144f, 118f, 142f, 146f); lineTo(180f, 146f); lineTo(180f, 196f); close() }
+            box(26f, 88f, 40f, 148f, 3f, 0xFF3FAE95.toInt()); box(160f, 88f, 174f, 148f, 3f, 0xFF3FAE95.toInt()); shape(GOLD) { moveTo(24f, 90f); lineTo(33f, 66f); lineTo(42f, 90f); close(); moveTo(158f, 90f); lineTo(167f, 66f); lineTo(176f, 90f); close() }
+            shape(0xFFFFE9A8.toInt()) { moveTo(84f, 196f); lineTo(84f, 166f); quadTo(86f, 150f, 100f, 144f); quadTo(114f, 150f, 116f, 166f); lineTo(116f, 196f); close() }
+            for (x in listOf(48f, 152f)) shape(0xFFFFE9A8.toInt()) { moveTo(x - 9, 182f); lineTo(x - 9, 168f); quadTo(x, 156f, x + 9, 168f); lineTo(x + 9, 182f); close() }
+            line(GOLD, 3.4f) { moveTo(100f, 98f); lineTo(100f, 84f) }
+            turned(w * 10, 100f, 44f) { shape(0xFFFFE066.toInt()) { moveTo(104f, 4f); cubicTo(58f, 10f, 58f, 78f, 106f, 82f); cubicTo(78f, 66f, 78f, 22f, 104f, 4f); close() }; star(116f, 42f, 13f, 0xFFFFE066.toInt()) }
+        }
+        Festival.EASTER -> {
+            c.translate(0f, -abs(w) * 9)
+            for (side in listOf(-1, 1)) turned(side * (9f + w * 7), 100f, 84f) { oval(100f + side * 21 - 14, 2f, 100f + side * 21 + 14, 88f, 0xFFF4EDE6.toInt()); oval(100f + side * 21 - 7, 16f, 100f + side * 21 + 7, 76f, 0xFFFFB7C9.toInt()) }
+            dot(100f, 98f, 41f, 0xFFF4EDE6.toInt()); face(100f, 92f, 1.15f); oval(95f, 98f, 105f, 105f, 0xFFFF8FA3.toInt())
+            shape(0xFF7CC8F5.toInt()) { moveTo(34f, 138f); for (i in 0 until 6) { lineTo(45f + i * 22, 122f); lineTo(56f + i * 22, 138f) }; quadTo(166f, 196f, 100f, 196f); quadTo(34f, 196f, 34f, 138f); close() }
+            line(0xFFFFE066.toInt(), 6f) { moveTo(42f, 164f); for (i in 0 until 6) quadTo(52f + i * 20, if (i % 2 == 0) 152f else 176f, 61f + i * 19, 164f) }; dot(72f, 182f, 5f, 0xFFFF8FB5.toInt()); dot(100f, 186f, 5f, 0xFFFF8FB5.toInt()); dot(128f, 182f, 5f, 0xFFFF8FB5.toInt())
+        }
+        Festival.ONAM -> turned(w * 20, 100f, 100f) {
+            // A flower carpet.
+            flower(100f, 100f, 98f, 20, 0xFF2FA35E.toInt(), 0xFF2FA35E.toInt()); flower(100f, 100f, 84f, 16, 0xFFFF6A2C.toInt(), 0xFFFF6A2C.toInt()); flower(100f, 100f, 69f, 14, GOLD, GOLD)
+            flower(100f, 100f, 54f, 12, 0xFFC02A6A.toInt(), 0xFFC02A6A.toInt()); dot(100f, 100f, 34f, 0xFFFFF6EA.toInt()); turned(-w * 20, 100f, 100f) { face(100f, 95f, 1.1f) }
+        }
+        Festival.BAISAKHI -> turned(w * 8, 100f, 110f) {
+            line(0xFFD7263D.toInt(), 6f) { moveTo(34f, 74f); quadTo(100f, -22f, 166f, 74f) }
+            shape(0xFFB5592C.toInt()) { moveTo(40f, 62f); quadTo(100f, 36f, 160f, 62f); lineTo(160f, 158f); quadTo(100f, 184f, 40f, 158f); close() }
+            for (i in 0 until 5) line(0xFFFFE3A1.toInt(), 3f) { moveTo(44f + i * 24, 58f - (if (i in 1..3) 7f else 0f)); lineTo(56f + i * 24, 166f - (if (i == 0 || i == 4) 6f else 0f)) }
+            oval(24f, 56f, 62f, 164f, 0xFFFFF1D0.toInt()); oval(138f, 56f, 176f, 164f, 0xFFFFF1D0.toInt()); oval(33f, 82f, 53f, 138f, 0xFFE3C48A.toInt()); oval(147f, 82f, 167f, 138f, 0xFFE3C48A.toInt())
+            dot(100f, 110f, 30f, 0xFFFFD35C.toInt()); face(100f, 106f, 1f)
+            line(0xFF8A4B1E.toInt(), 6f) { moveTo(6f, 176f - w * 24); lineTo(38f, 134f); moveTo(194f, 176f + w * 24); lineTo(162f, 134f) }
+            for (i in 0..2) dot(76f + i * 24, 188f, 6f, BRIGHT[i])
+        }
+        Festival.NEW_YEAR, Festival.SPECIAL -> turned(w * 9, 100f, 180f) {
             line(GOLD, 7f) { moveTo(88f, 160f); lineTo(82f, 192f); moveTo(112f, 160f); lineTo(118f, 192f) }
             star(100f, 110f, 74f, 0xFFFFB52E.toInt()); star(100f, 110f, 62f, 0xFFFFD35C.toInt()); face(100f, 108f, 1.25f)
             hat(100f, 54f, .95f, 0xFF7A5CFF.toInt(), 0xFFFF6FA5.toInt())
@@ -232,7 +273,37 @@ class CharacterView(c: Context, private val festival: Festival, private val main
             for ((i, y) in listOf(176f, 132f, 92f).withIndex()) { val h = 74f - i * 13; shape(if (i == 1) 0xFF23935A.toInt() else 0xFF1C7D4C.toInt()) { moveTo(100f, y - h - 4); lineTo(100f + h, y); quadTo(100f, y + 14, 100f - h, y); close() } }
             for ((i, p) in BAUBLES.withIndex()) dot(p[0], p[1], 6.5f, BRIGHT[i % 6]); star(100f, 24f, 19f, GOLD)
         }
-        Festival.NEW_YEAR, Festival.BIRTHDAY -> {
+        Festival.ANNIVERSARY -> turned(w * 7, 100f, 190f) {
+            line(0xFF2FA35E.toInt(), 6f) { moveTo(100f, 176f); lineTo(58f, 82f); moveTo(100f, 176f); lineTo(100f, 60f); moveTo(100f, 176f); lineTo(142f, 82f) }
+            flower(56f, 74f, 27f, 8, 0xFFFF8FB5.toInt(), GOLD); flower(144f, 74f, 27f, 8, 0xFFB66DFF.toInt(), GOLD); flower(78f, 104f, 24f, 8, 0xFFFFF6EA.toInt(), GOLD); flower(124f, 104f, 24f, 8, 0xFFFF6A7F.toInt(), GOLD); flower(100f, 50f, 30f, 9, 0xFFFF4D6D.toInt(), 0xFFFFD35C.toInt())
+            shape(0xFFF6E3C5.toInt()) { moveTo(58f, 118f); quadTo(100f, 142f, 142f, 118f); lineTo(112f, 196f); lineTo(88f, 196f); close() }; box(80f, 152f, 120f, 163f, 5f, 0xFFFF5A7A.toInt())
+        }
+        Festival.EID_FITR, Festival.EID_ADHA -> turned(w * 12, 100f, 0f) {
+            line(GOLD, 3f) { moveTo(100f, 0f); lineTo(100f, 30f) }; dot(100f, 104f, 74f, 0x26FFC93C); dot(100f, 34f, 7f, GOLD)
+            shape(GOLD) { moveTo(100f, 34f); quadTo(142f, 50f, 144f, 74f); lineTo(56f, 74f); quadTo(58f, 50f, 100f, 34f); close(); moveTo(58f, 148f); lineTo(142f, 148f); lineTo(128f, 172f); lineTo(72f, 172f); close() }
+            box(60f, 74f, 140f, 148f, 6f, 0xFF1F7F6C.toInt()); shape(0xFFFFE9A8.toInt()) { moveTo(76f, 142f); lineTo(76f, 104f); quadTo(80f, 84f, 100f, 80f); quadTo(120f, 84f, 124f, 104f); lineTo(124f, 142f); close() }
+            flame(100f, 136f, 1f + abs(w) * .15f, w * 6); line(GOLD, 3.4f) { moveTo(100f, 172f); lineTo(100f, 196f) }
+        }
+        Festival.EASTER -> {
+            val up = -abs(w) * 8
+            line(0xFFB98149.toInt(), 8f) { moveTo(36f, 130f); quadTo(100f, -44f, 164f, 130f) }
+            for ((i, p) in EGGS.withIndex()) turned(p[2], p[0], p[1]) { oval(p[0] - 21, p[1] - 29 + up, p[0] + 21, p[1] + 25 + up, BRIGHT[i]); line(0xB3FFFFFF.toInt(), 4f) { moveTo(p[0] - 17, p[1] + up); quadTo(p[0] - 6, p[1] - 9 + up, p[0], p[1] + up); quadTo(p[0] + 8, p[1] + 8 + up, p[0] + 17, p[1] + up) } }
+            shape(0xFFD39A5C.toInt()) { moveTo(22f, 126f); lineTo(178f, 126f); quadTo(170f, 190f, 144f, 194f); lineTo(56f, 194f); quadTo(30f, 190f, 22f, 126f); close() }
+            line(0xFFB98149.toInt(), 4f) { moveTo(28f, 146f); lineTo(172f, 146f); moveTo(34f, 166f); lineTo(166f, 166f); for (i in 0..4) { moveTo(50f + i * 25, 130f); lineTo(56f + i * 22, 190f) } }; box(18f, 118f, 182f, 134f, 8f, 0xFFE8B97C.toInt())
+        }
+        Festival.ONAM -> turned(w * 5, 100f, 170f) {
+            // A snake boat with a parasol.
+            line(GOLD, 4f) { moveTo(100f, 142f); lineTo(100f, 50f) }; shape(0xFFD7263D.toInt()) { moveTo(58f, 76f); quadTo(100f, 22f, 142f, 76f); quadTo(100f, 64f, 58f, 76f); close() }; for (i in 0..6) dot(61f + i * 13, 77f - 4 * sin(i * PI.toFloat() / 6), 4f, GOLD)
+            for (i in 0..5) if (i != 3) { val x = 40f + i * 22; dot(x, 118f, 8f, 0xFF9A5B34.toInt()); box(x - 8, 126f, x + 8, 146f, 4f, WHITE); line(0xFFE3C48A.toInt(), 3f) { moveTo(x + 2, 132f); lineTo(x - 12 - w * 8, 178f) } }
+            shape(0xFF5A3420.toInt()) { moveTo(4f, 138f); lineTo(156f, 142f); quadTo(180f, 128f, 184f, 58f); quadTo(204f, 150f, 164f, 170f); lineTo(28f, 170f); quadTo(12f, 158f, 4f, 138f); close() }
+            line(GOLD, 4f) { moveTo(20f, 152f); lineTo(160f, 154f) }; dot(186f, 62f, 6f, GOLD); line(0xFF3FA9FF.toInt(), 6f) { moveTo(4f, 184f); for (i in 0..5) quadTo(20f + i * 32, if (i % 2 == 0) 176f else 192f, 36f + i * 32, 184f) }
+        }
+        Festival.BAISAKHI -> turned(w * 6, 100f, 190f) {
+            for (i in -2..2) turned(i * 17f, 100f, 176f) { line(0xFFD9A441.toInt(), 5f) { moveTo(100f, 190f); lineTo(100f, 52f) }
+                for (k in 0..4) { oval(86f, 24f + k * 14, 99f, 44f + k * 14, 0xFFFFD35C.toInt()); oval(101f, 24f + k * 14, 114f, 44f + k * 14, 0xFFF2B632.toInt()) }; oval(94f, 10f, 106f, 32f, 0xFFFFD35C.toInt()) }
+            box(76f, 142f, 124f, 158f, 7f, 0xFFD7263D.toInt())
+        }
+        Festival.NEW_YEAR, Festival.SPECIAL, Festival.BIRTHDAY -> {
             c.translate(0f, -abs(w) * 8)
             balloon(58f + w * 5, 74f, 1.25f, BRIGHT[3], 100f, 196f); balloon(144f + w * 5, 82f, 1.2f, BRIGHT[1], 100f, 196f); balloon(100f + w * 7, 48f, 1.35f, BRIGHT[0], 100f, 196f)
         }
@@ -313,6 +384,7 @@ class CharacterView(c: Context, private val festival: Festival, private val main
     }
 
     private companion object {
+        val EGGS = arrayOf(floatArrayOf(56f, 104f, -18f), floatArrayOf(144f, 104f, 18f), floatArrayOf(84f, 92f, -6f), floatArrayOf(116f, 92f, 8f), floatArrayOf(100f, 110f, 0f))
         const val RED = 0xFFD62839.toInt(); const val GOLD = 0xFFFFC93C.toInt(); const val YELLOW = 0xFFFFE066.toInt()
         const val SKIN = 0xFFFFD3B0.toInt(); const val PEACH = 0xFFF9BC94.toInt(); const val BLUE = 0xFF6FA8F0.toInt()
         val SPLASH = arrayOf(floatArrayOf(28f, 56f, 13f), floatArrayOf(58f, 30f, 9f), floatArrayOf(98f, 20f, 12f), floatArrayOf(140f, 32f, 10f), floatArrayOf(172f, 58f, 14f), floatArrayOf(118f, 40f, 6f), floatArrayOf(76f, 48f, 6f), floatArrayOf(14f, 90f, 7f), floatArrayOf(188f, 94f, 7f))
@@ -350,7 +422,10 @@ class TrimView(c: Context, private val festival: Festival, private val hat: Bool
                 shape(0xFF6B4BA8.toInt()) { moveTo(18f, 50f); quadTo(30f, 30f, 28f, 6f); quadTo(46f, 24f, 52f, 50f); close() }
                 box(20f, 40f, 51f, 47f, 2f, 0xFFFF8628.toInt()); oval(4f, 45f, 66f, 57f, 0xFF7E5BC4.toInt())
             }
-            Festival.NEW_YEAR, Festival.BIRTHDAY -> hat(35f, 54f, .82f, 0xFF7A5CFF.toInt(), 0xFFFFC93C.toInt())
+            Festival.ANNIVERSARY -> heart(32f, 36f, .42f, 0xFFFF5A7A.toInt())
+            Festival.EID_FITR, Festival.EID_ADHA -> { shape(0xFFFFE066.toInt()) { moveTo(34f, 10f); cubicTo(6f, 18f, 8f, 58f, 42f, 58f); cubicTo(22f, 48f, 20f, 26f, 34f, 10f); close() }; star(46f, 32f, 9f, 0xFFFFE066.toInt()) }
+            Festival.EASTER -> { oval(14f, 6f, 28f, 48f, 0xFFF4EDE6.toInt()); oval(36f, 6f, 50f, 48f, 0xFFF4EDE6.toInt()); oval(18f, 14f, 24f, 42f, 0xFFFFB7C9.toInt()); oval(40f, 14f, 46f, 42f, 0xFFFFB7C9.toInt()) }
+            Festival.NEW_YEAR, Festival.SPECIAL, Festival.BIRTHDAY -> hat(35f, 54f, .82f, 0xFF7A5CFF.toInt(), 0xFFFFC93C.toInt())
             Festival.JANMASHTAMI -> { shape(0xFF1FA37A.toInt()) { moveTo(34f, 58f); quadTo(12f, 34f, 34f, 6f); quadTo(56f, 34f, 34f, 58f); close() }; oval(24f, 18f, 44f, 42f, 0xFFFFC93C.toInt()); oval(28f, 23f, 40f, 38f, 0xFF2C5BD8.toInt()) }
             Festival.SHIVARATRI -> shape(0xFFFFF6D8.toInt()) { moveTo(34f, 14f); cubicTo(6f, 24f, 10f, 58f, 42f, 58f); cubicTo(24f, 48f, 22f, 28f, 34f, 14f); close() }
             Festival.DIWALI -> turned(16f, 35f, 50f) { diya(35f, 50f, .8f, 1f) }
@@ -370,7 +445,13 @@ class TrimView(c: Context, private val festival: Festival, private val hat: Bool
                     for (i in n - 1 downTo 1) quadTo(step * (i + .5f), if (i % 3 == 0) 49f else 40f, step * i, 33f); close() }
                 c.restore()
             }
-            Festival.NEW_YEAR, Festival.BIRTHDAY, Festival.HALLOWEEN -> {
+            Festival.ANNIVERSARY -> { line(0xB3FFFFFF.toInt(), 1.8f) { moveTo(24f, 24f); lineTo(24f + (w - 48) * grown, 24f) }; for (i in 0 until n) if (i < shown) heart(step * (i + .5f), 32f, .24f, if (i % 2 == 0) 0xFFFF5A7A.toInt() else 0xFFFFB3C9.toInt()) }
+            Festival.EID_FITR, Festival.EID_ADHA -> { line(0x99FFE9A8.toInt(), 1.8f) { moveTo(24f, 18f); lineTo(24f + (w - 48) * grown, 18f) }
+                for (i in 0 until n) if (i < shown) { val x = step * (i + .5f); if (i % 2 == 0) star(x, 32f, 9f, 0xFFFFE066.toInt()) else shape(0xFFFFE9A8.toInt()) { moveTo(x + 4, 20f); cubicTo(x - 14, 22f, x - 14, 44f, x + 6, 44f); cubicTo(x - 5, 39f, x - 5, 25f, x + 4, 20f); close() } } }
+            Festival.EASTER -> for (i in 0 until n) if (i < shown) { val x = step * (i + .5f); oval(x - 10, 6f, x + 10, 32f, BRIGHT[i % 6]); line(0xB3FFFFFF.toInt(), 2.4f) { moveTo(x - 8, 20f); lineTo(x - 3, 16f); lineTo(x + 2, 21f); lineTo(x + 8, 17f) } }
+            Festival.ONAM -> for (i in 0 until n) if (i < shown) flower(step * (i + .5f), 28f, if (i % 2 == 0) 15f else 11f, 9, ONAM[i % 4], if (i % 4 == 1) 0xFFFF6A2C.toInt() else 0xFFFFD35C.toInt())
+            Festival.BAISAKHI -> for (i in 0 until n) if (i < shown) { val x = step * (i + .5f); if (i % 2 == 0) shape(BRIGHT[i / 2 % 6]) { moveTo(x, 16f); lineTo(x + 14, 30f); lineTo(x, 44f); lineTo(x - 14, 30f); close() } else for (k in -1..1) { oval(x + k * 11 - 6, 22f, x + k * 11 + 1, 38f, 0xFFFFD35C.toInt()); oval(x + k * 11, 22f, x + k * 11 + 7, 38f, 0xFFF2B632.toInt()) } }
+            Festival.NEW_YEAR, Festival.SPECIAL, Festival.BIRTHDAY, Festival.HALLOWEEN -> {
                 line(0xB3FFFFFF.toInt(), 1.8f) { moveTo(24f, 22f); lineTo(24f + (w - 48) * grown, 22f) }
                 for (i in 0 until n) if (i < shown) { val x = step * (i + .5f)
                     if (festival == Festival.HALLOWEEN && i % 2 == 0) { dot(x, 34f, 10f, 0xFFFF8628.toInt()); box(x - 1.5f, 20f, x + 1.5f, 26f, 1f, 0xFF4E8A3A.toInt()); dot(x - 3.5f, 33f, 1.7f, DARK); dot(x + 3.5f, 33f, 1.7f, DARK) }
@@ -442,7 +523,9 @@ class ShowView(c: Context, private val festival: Festival, private val done: () 
                     Festival.CHRISTMAS -> dot(x, y, 2.6f + 4 * r[i * 4 + 3], shade(0xFFFFFF, .88f * fade))
                     // Kites rise.
                     Festival.SANKRANTI -> if (i < 14) { val u = 720 - y; shape(shade(BRIGHT[i % 6], .95f * fade)) { moveTo(x, u - 24); lineTo(x + 19, u); lineTo(x, u + 24); lineTo(x - 19, u); close() }; line(shade(0xFFFFFF, .6f * fade), 1.6f) { moveTo(x, u + 24); quadTo(x + 14, u + 46, x, u + 70) } }
-                    Festival.BIRTHDAY -> turned(s * 220 * (r[i * 4 + 3] - .3f) + i * 30, x, y) { box(x - 7, y - 4, x + 7, y + 4, 1f, shade(BRIGHT[i % 6], fade)) }
+                    Festival.ANNIVERSARY -> heart(x, y, .12f + .14f * r[i * 4 + 3], shade(if (i % 2 == 0) 0xFF5A7A else 0xFFB3C9, fade))
+                    Festival.EID_FITR, Festival.EID_ADHA -> star(x, y, 4 + 7 * r[i * 4 + 3], shade(0xFFE066, fade * (.6f + .4f * sin(s * 6 + i))))
+                    Festival.BIRTHDAY, Festival.SPECIAL, Festival.EASTER -> turned(s * 220 * (r[i * 4 + 3] - .3f) + i * 30, x, y) { box(x - 7, y - 4, x + 7, y + 4, 1f, shade(BRIGHT[i % 6], fade)) }
                     else -> turned(s * 90 * (r[i * 4 + 3] - .5f) + i * 40, x, y) { oval(x - 9, y - 5, x + 9, y + 5, shade(if (i % 3 == 0) 0xFF5A7A else if (i % 3 == 1) 0xFFA62B else 0xFFD35C, fade)) }
                 }
             }
@@ -450,4 +533,13 @@ class ShowView(c: Context, private val festival: Festival, private val done: () 
     }
 
     private companion object { const val LENGTH = 5f }
+}
+
+/** A round photo of the person whose day it is. */
+class PhotoView(c: Context, picture: android.graphics.Bitmap, size: Int) : View(c) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        shader = android.graphics.BitmapShader(picture, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply { setLocalMatrix(android.graphics.Matrix().apply { setScale(size.toFloat() / picture.width, size.toFloat() / picture.height) }) }
+    }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = WHITE; strokeWidth = Ui.pxf(5f) }
+    override fun onDraw(c: Canvas) { val h = width / 2f; c.drawCircle(h, h, h - ring.strokeWidth / 2, paint); c.drawCircle(h, h, h - ring.strokeWidth / 2, ring) }
 }
