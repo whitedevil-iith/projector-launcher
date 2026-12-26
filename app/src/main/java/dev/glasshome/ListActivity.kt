@@ -40,20 +40,44 @@ abstract class PaneActivity : GlassActivity() {
     protected class SendPage(val title: String, val button: String, val w: Int, val h: Int, val crop: Boolean, val many: Boolean = false)
 
     /** Shows how to send photos from a phone and starts the page for it. The caller closes it. */
-    protected fun phoneUpload(p: SendPage, note: String, onPhoto: (ByteArray) -> Reply): LocalServer? {
+    protected fun phoneUpload(p: SendPage, note: String, onPhoto: (ByteArray) -> Reply): java.io.Closeable? {
         val ip = NetworkWatch.address(this)
         if (ip == null) { explain("Connect the projector to Wi-Fi in Settings first."); return null }
         val page = assets.open("send.html").bufferedReader().readText().replace("{{TITLE}}", p.title).replace("{{BUTTON}}", p.button)
             .replace("{{W}}", "${p.w}").replace("{{H}}", "${p.h}").replace("{{CROP}}", "${p.crop}").replace("{{MANY}}", if (p.many) "multiple" else "")
-        val s = try { LocalServer(ip, 8080, Reply(200, page, LocalServer.HTML)) { data, _ -> onPhoto(data) } }
-            catch (_: java.io.IOException) { explain("Could not start. Check the Wi-Fi and open this screen again."); return null }
-        detail.removeAllViews()
-        detail.put(text(this, "On a phone using the same Wi-Fi, open:", 28, 400, SOFT), 48, 52, 600, WRAP)
-        detail.put(text(this, "${ip.hostAddress}:${s.port}", 52, 650), 48, 100, 620, WRAP)
-        detail.put(text(this, "Then type this code:", 28, 400, SOFT), 48, 220, 600, WRAP)
-        detail.put(text(this, s.code, 96, 650).apply { fontFeatureSettings = "tnum"; letterSpacing = .08f }, 48, 262, 600, WRAP)
-        detail.put(text(this, note, 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f); gravity = Gravity.BOTTOM }, 48, 506, 600, 74)
-        return s
+        return Upload(ip, Reply(200, page, LocalServer.HTML), onPhoto) { u ->
+            if (u == null) return@Upload explain("Could not start. Check the Wi-Fi and open this screen again.")
+            detail.removeAllViews()
+            detail.put(text(this, "On a phone using the same Wi-Fi, open:", 28, 400, SOFT), 48, 48, 600, WRAP)
+            detail.put(text(this, "${ip.hostAddress}:${u.port}", 48, 650), 48, 88, 620, WRAP)
+            detail.put(text(this, "The phone warns once that the connection is not private. That is expected here: choose Advanced or Show Details, then continue.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.2f) }, 48, 170, 600, WRAP)
+            detail.put(text(this, "Then type this code:", 28, 400, SOFT), 48, 318, 600, WRAP)
+            detail.put(text(this, u.code, 84, 650).apply { fontFeatureSettings = "tnum"; letterSpacing = .06f }, 48, 356, 620, WRAP)
+            detail.put(text(this, note, 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f); gravity = Gravity.BOTTOM }, 48, 506, 600, 74)
+        }
+    }
+
+    /** The encrypted page for photos, and one that sends browsers on to it. Starts in the background. */
+    protected inner class Upload(ip: java.net.InetAddress, page: Reply, onPhoto: (ByteArray) -> Reply, started: (Upload?) -> Unit) : java.io.Closeable {
+        private var secure: LocalServer? = null
+        private var plain: LocalServer? = null
+        private var closed = false
+        val port get() = plain!!.port
+        val code get() = secure!!.code
+        init {
+            Apps.worker.execute {
+                var s: LocalServer? = null; var p: LocalServer? = null
+                try {
+                    s = LocalServer(ip, 47444, page, Certificate.sockets()) { data, _ -> onPhoto(data) }
+                    p = LocalServer(ip, 8080, Reply(302, "", location = "https://${ip.hostAddress}:${s.port}/"))
+                } catch (_: java.io.IOException) { } catch (_: java.security.GeneralSecurityException) { }
+                runOnUiThread {
+                    if (closed || isDestroyed || p == null) { s?.close(); p?.close(); if (!closed && !isDestroyed) started(null) }
+                    else { secure = s; plain = p; started(this) }
+                }
+            }
+        }
+        override fun close() { closed = true; secure?.close(); plain?.close() }
     }
 }
 

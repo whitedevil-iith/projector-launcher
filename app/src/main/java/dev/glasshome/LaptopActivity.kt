@@ -2,8 +2,6 @@ package dev.glasshome
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -13,12 +11,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import java.net.InetAddress
 import java.security.GeneralSecurityException
-import java.security.KeyPairGenerator
-import java.security.KeyStore
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.KeyManagerFactory
-import javax.net.ssl.SSLContext
 import org.json.JSONObject
 
 /**
@@ -73,7 +67,7 @@ class LaptopActivity : GlassActivity() {
         Apps.worker.execute {
             val started = try {
                 // Browsers only allow screen capture on encrypted pages, hence the certificate.
-                val s = LocalServer(ip, 47443, Reply(200, asset("share.html"), LocalServer.HTML), certificate().serverSocketFactory) { data, from -> connect(String(data), from, ip) }
+                val s = LocalServer(ip, 47443, Reply(200, asset("share.html"), LocalServer.HTML), Certificate.sockets()) { data, from -> connect(String(data), from, ip) }
                 val p = LocalServer(ip, 8080, Reply(302, "", location = "https://${ip.hostAddress}:${s.port}/"))
                 s to p
             } catch (_: java.io.IOException) { null } catch (_: GeneralSecurityException) { null }
@@ -136,18 +130,4 @@ class LaptopActivity : GlassActivity() {
             if (!isDestroyed) { web.alpha = if (on) 1f else 0f; info.visibility = if (on) View.GONE else View.VISIBLE; if (on) say("Press Back to stop sharing") }
         }
     }
-
-    /** A key that never leaves this projector, with a self-signed certificate. */
-    private fun certificate(): SSLContext {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (!store.containsAlias(KEY)) KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {
-            initialize(KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_SIGN)
-                .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
-                .setCertificateSubject(javax.security.auth.x500.X500Principal("CN=Projector")).build())
-        }.generateKeyPair()
-        val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, null) }
-        return SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
-    }
-
-    private companion object { const val KEY = "laptop-sharing" }
 }

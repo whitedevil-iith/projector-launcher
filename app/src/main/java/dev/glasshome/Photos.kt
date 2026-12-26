@@ -37,7 +37,7 @@ object Photos {
 
 /** Settings, Photo slideshow. */
 class PhotosActivity : PaneActivity() {
-    private var server: LocalServer? = null
+    private var server: java.io.Closeable? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

@@ -16,10 +16,10 @@ class WebTest {
     }
 
     @Test fun searchesForEverythingElse() {
-        assertEquals("https://www.google.com/search?q=cricket+score", Web.address("cricket score"))
-        assertEquals("https://www.google.com/search?q=what+is+node.js", Web.address("what is node.js"))
-        assertEquals("https://www.google.com/search?q=javascript%3Aalert%281%29", Web.address("javascript:alert(1)"))
-        assertEquals("https://www.google.com/search?q=file%3A%2F%2F%2Fsdcard", Web.address("file:///sdcard"))
+        assertEquals("https://duckduckgo.com/?q=cricket+score", Web.address("cricket score"))
+        assertEquals("https://duckduckgo.com/?q=what+is+node.js", Web.address("what is node.js"))
+        assertEquals("https://duckduckgo.com/?q=javascript%3Aalert%281%29", Web.address("javascript:alert(1)"))
+        assertEquals("https://duckduckgo.com/?q=file%3A%2F%2F%2Fsdcard", Web.address("file:///sdcard"))
         assertNull(Web.address("  "))
     }
 

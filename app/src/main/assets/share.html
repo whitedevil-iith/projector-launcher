@@ -11,7 +11,7 @@ button{background:#0a6cff;border:0;font-weight:600;cursor:pointer}button:hover{b
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style></head><body><main>
 <h1>Share this screen to the projector</h1>
-<form id="f"><label for="code">Code shown on the wall</label><input id="code" inputmode="numeric" maxlength="4" autocomplete="off" autofocus>
+<form id="f"><label for="code">Code shown on the wall</label><input id="code" inputmode="numeric" maxlength="6" autocomplete="off" autofocus>
 <button id="go">Share screen</button></form>
 <button id="end" hidden>Stop sharing</button><p id="note" role="status"></p>
 </main><script>
@@ -19,7 +19,7 @@ const $=i=>document.getElementById(i),note=t=>$('note').textContent=t;let pc,str
 function end(t){if(stream)stream.getTracks().forEach(x=>x.stop());if(pc){pc.onconnectionstatechange=null;pc.close()}pc=stream=null;$('f').hidden=false;$('end').hidden=true;$('go').disabled=false;note(t||'')}
 $('end').onclick=()=>end('Sharing stopped.');addEventListener('pagehide',()=>pc&&pc.close());
 $('f').onsubmit=async e=>{e.preventDefault();
- if($('code').value.length!==4)return note('Type the 4-digit code shown on the wall.');
+ if($('code').value.length!==6)return note('Type the 6-digit code shown on the wall.');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia)return note('This browser cannot share its screen. Use Chrome, Edge, Firefox or Safari on a laptop.');
  $('go').disabled=true;note('Choose what to share.');
  try{stream=await navigator.mediaDevices.getDisplayMedia({video:{width:{max:1280},height:{max:720},frameRate:{max:30}},audio:true})}catch(x){return end('Nothing was shared.')}

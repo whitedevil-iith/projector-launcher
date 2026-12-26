@@ -6,7 +6,7 @@ import android.os.Bundle
 import java.nio.ByteBuffer
 
 class WallpaperActivity : PaneActivity() {
-    private var server: LocalServer? = null
+    private var server: java.io.Closeable? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

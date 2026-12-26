@@ -19,46 +19,52 @@ import java.util.concurrent.Executors
  * the same port. Paired phones are kept in a file that both can read.
  */
 object Remote {
+    /** Only sends browsers on to the encrypted page, and only while pairing. */
     const val PORT = 8088
+    const val SECURE = 47088
     private const val KEEP = 12 * 3600_000L
     private const val PHONES = 5
     private val worker = Executors.newSingleThreadExecutor()!!
     private val keys = Instrumentation()
     @Volatile private var screen: GlassActivity? = null
     private var server: LocalServer? = null
+    private var plain: LocalServer? = null
     private var address: InetAddress? = null
     /** Shown on the wall while pairing; null at other times, when no new phone is accepted. */
     @Volatile var code: String? = null
         private set
 
-    private fun file(c: Context) = File(c.filesDir, "phones")
+    private fun file(c: Context) = File(c.filesDir, "remotes")
     /** Phones are forgotten twelve hours after they were last used. */
     private fun phones(c: Context) = file(c).let { if (it.exists() && System.currentTimeMillis() - it.lastModified() in 0..KEEP) it.readLines() else emptyList() }
     fun forget(c: Context) { file(c).delete() }
 
     fun attach(a: GlassActivity, pairing: Boolean) {
         screen = a
-        code = if (pairing) "%04d".format(SecureRandom().nextInt(10000)) else null
+        code = if (pairing) LocalServer.newCode() else null
         worker.execute { run(a) }
     }
 
     fun detach(a: GlassActivity) { if (screen === a) { screen = null; code = null; worker.execute { if (screen == null) stop() } } }
 
-    private fun stop() { server?.close(); server = null; address = null }
+    private fun stop() { server?.close(); plain?.close(); server = null; plain = null; address = null }
 
     private fun run(a: GlassActivity) {
         val now = NetworkWatch.address(a)
         if (now != address || code != null) stop() // A new code also starts the count of wrong ones again.
         if (server != null || now == null || (code == null && phones(a).isEmpty())) return
         val app = a.applicationContext
+        File(app.filesDir, "phones").delete() // From versions that did not encrypt the connection.
+        val sockets = try { Certificate.sockets() } catch (_: java.security.GeneralSecurityException) { return }
         val page = Reply(200, app.assets.open("remote.html").bufferedReader().readText(), LocalServer.HTML)
         // The previous screen may be in the other process and still hold the port for a moment.
         repeat(25) {
             if (screen == null) return
             try {
-                server = LocalServer(now, PORT, page, fallback = false, code = code ?: "", guard = Guard(app)); address = now
+                server = LocalServer(now, SECURE, page, sockets, fallback = false, code = code ?: "", guard = Guard(app)); address = now
+                if (code != null) plain = LocalServer(now, PORT, Reply(302, "", location = "https://${now.hostAddress}:$SECURE/"), fallback = false)
                 return
-            } catch (_: IOException) { Thread.sleep(200) }
+            } catch (_: IOException) { stop(); Thread.sleep(200) }
         }
     }
 
@@ -130,13 +136,13 @@ class RemoteActivity : GlassActivity() {
         g.put(text(this, "Use your phone as remote", 44, 650), 56, 48, WRAP, WRAP)
         if (ip == null) { g.put(text(this, "Connect the projector to Wi-Fi in Settings first.", 34), 56, 140, 700, WRAP); return }
         val site = "$ip:${Remote.PORT}"
-        g.put(text(this, "Scan this with the phone's camera. The phone must use the same Wi-Fi.", 30).apply { setLineSpacing(0f, 1.25f) }, 56, 124, 600, WRAP)
-        g.put(text(this, "Or open this address in its browser:", 26, 400, SOFT), 56, 248, WRAP, WRAP)
-        g.put(text(this, site, 40, 650), 56, 288, WRAP, WRAP)
-        g.put(text(this, "and type this code:", 26, 400, SOFT), 56, 356, WRAP, WRAP)
-        g.put(text(this, Remote.code ?: "", 72, 650).apply { fontFeatureSettings = "tnum"; letterSpacing = .08f }, 56, 394, WRAP, WRAP)
-        g.put(text(this, "Works in Glass Home and its browser, not inside other apps. Press OK to disconnect all phones.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f) }, 56, 520, 600, WRAP)
-        g.put(QrView(this, "http://$site/#${Remote.code}", "QR code for the remote"), 728, 112, 400, 400)
+        g.put(text(this, "Scan this with the phone's camera, or open this address in its browser:", 28).apply { setLineSpacing(0f, 1.25f) }, 56, 120, 620, WRAP)
+        g.put(text(this, site, 40, 650), 56, 200, WRAP, WRAP)
+        g.put(text(this, "The phone warns once that the connection is not private. That is expected here: choose Advanced or Show Details, then continue.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.2f) }, 56, 266, 620, WRAP)
+        g.put(text(this, "If it asks for a code, type:", 26, 400, SOFT), 56, 392, WRAP, WRAP)
+        g.put(text(this, Remote.code ?: "", 72, 650).apply { fontFeatureSettings = "tnum"; letterSpacing = .08f }, 56, 424, WRAP, WRAP)
+        g.put(text(this, "Works in Glass Home and its browser, not inside other apps. Press OK to disconnect all phones.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f) }, 56, 530, 1070, WRAP)
+        g.put(QrView(this, "https://$ip:${Remote.SECURE}/#${Remote.code}", "QR code for the remote"), 728, 108, 400, 400)
     }
 
     fun paired() { if (!isDestroyed && !isFinishing) { say("Phone connected"); stage.postDelayed({ finish() }, 1200) } }

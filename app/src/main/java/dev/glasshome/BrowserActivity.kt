@@ -237,7 +237,7 @@ class BrowserActivity : GlassActivity() {
     private fun prefs() = getSharedPreferences("browser", Context.MODE_PRIVATE)
     private fun bookmarks(): List<Pair<String, String>> = prefs().getString("bookmarks", null)?.let { s ->
         JSONArray(s).let { a -> (0 until a.length()).map { a.getJSONObject(it).run { getString("name") to getString("url") } } }
-    } ?: listOf("YouTube" to "https://www.youtube.com/", "Google" to "https://www.google.com/", "Wikipedia" to "https://www.wikipedia.org/",
+    } ?: listOf("YouTube" to "https://www.youtube.com/", "DuckDuckGo" to "https://duckduckgo.com/", "Wikipedia" to "https://www.wikipedia.org/",
         "JioHotstar" to "https://www.hotstar.com/", "GitHub" to "https://github.com/", "Maps" to "https://www.google.com/maps", "News" to "https://news.google.com/")
 
     private fun saved(url: String) = bookmarks().any { it.second == url }

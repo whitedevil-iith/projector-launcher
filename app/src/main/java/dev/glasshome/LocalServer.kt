@@ -26,7 +26,7 @@ class LocalServer(
     address: InetAddress?, port: Int, private val page: Reply,
     private val sockets: ServerSocketFactory = ServerSocketFactory.getDefault(),
     private val fallback: Boolean = true,
-    val code: String = "%04d".format(SecureRandom().nextInt(10000)),
+    val code: String = newCode(),
     private val guard: Guard? = null,
     private val onData: (ByteArray, InetAddress) -> Reply = { _, _ -> Reply(404, "Not found") },
 ) {
@@ -43,7 +43,9 @@ class LocalServer(
     private val socket: ServerSocket = try { sockets.createServerSocket(port, 8, address) } catch (e: BindException) { if (!fallback) throw e; sockets.createServerSocket(0, 8, address) }
     val port = socket.localPort
     // Browsers open spare connections and leave them idle, so one at a time is not enough.
-    private val pool = ThreadPoolExecutor(0, 8, 5, TimeUnit.SECONDS, SynchronousQueue())
+    private val pool = ThreadPoolExecutor(0, 16, 5, TimeUnit.SECONDS, SynchronousQueue())
+    /** Connections waiting for their next request. */
+    private val idle = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
 
     init {
         thread(name = "local-server", isDaemon = true) {
@@ -55,12 +57,22 @@ class LocalServer(
         }
     }
 
-    fun close() { socket.close(); pool.shutdown() }
+    fun close() { socket.close(); pool.shutdown(); idle.forEach { try { it.close() } catch (_: IOException) { } } }
 
     private fun serve(s: Socket) {
-        s.soTimeout = 10_000
+        s.soTimeout = 10_000; s.tcpNoDelay = true
         val input = BufferedInputStream(s.getInputStream()); val out = s.getOutputStream()
+        // The remote sends many small messages; setting up encryption for each would make it slow.
+        while (answer(s, input, out) && !socket.isClosed) {
+            idle.add(s)
+            try { if (socket.isClosed) return; input.mark(1); if (input.read() < 0) return; input.reset() } finally { idle.remove(s) }
+        }
+    }
+
+    /** One request. True if the connection may be used again. */
+    private fun answer(s: Socket, input: BufferedInputStream, out: OutputStream): Boolean {
         val request = line(input).split(' ')
+        var keep = false
         var length = -1
         for (i in 0 until 100) {
             val h = line(input); if (h.isEmpty()) break
@@ -72,7 +84,7 @@ class LocalServer(
             guard != null && request[0] == "POST" && path.startsWith("/do?t=") -> when {
                 !guard.knows(path.substringAfter('=')) -> Reply(401, "Not connected")
                 length !in 1..20_000 -> Reply(413, "Too long")
-                else -> body(input, length)?.let { Reply(200, guard.command(String(it).trim())) } ?: return
+                else -> body(input, length)?.let { keep = true; Reply(200, guard.command(String(it).trim())) } ?: return false
             }
             guard != null && request[0] == "POST" && path.startsWith("/pair?code=") -> when {
                 wrong.get() >= 10 -> Reply(429, "Too many wrong codes. Leave this screen on the projector and open it again.")
@@ -85,9 +97,10 @@ class LocalServer(
             path.substringAfter('=') != code -> { wrong.incrementAndGet(); Reply(403, "Wrong code. Use the one shown on the wall.") }
             length !in 1..MAX -> Reply(413, "This file is too large.")
             else -> {
-                onData(body(input, length) ?: return, s.inetAddress)
+                onData(body(input, length) ?: return false, s.inetAddress)
             }
-        })
+        }, keep)
+        return keep
     }
 
     private fun body(input: InputStream, length: Int): ByteArray? {
@@ -102,15 +115,17 @@ class LocalServer(
         return b.toString()
     }
 
-    private fun send(o: OutputStream, r: Reply) {
+    private fun send(o: OutputStream, r: Reply, keep: Boolean) {
         val b = r.body.toByteArray()
         val to = r.location?.let { "Location: $it\r\n" } ?: ""
-        o.write("HTTP/1.1 ${r.status} -\r\nContent-Type: ${r.type}\r\n${to}Content-Length: ${b.size}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n".toByteArray())
+        o.write("HTTP/1.1 ${r.status} -\r\nContent-Type: ${r.type}\r\n${to}Content-Length: ${b.size}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: ${if (keep) "keep-alive" else "close"}\r\n\r\n".toByteArray())
         o.write(b); o.flush()
     }
 
     companion object {
         private const val MAX = 12 * 1024 * 1024
+        /** Six digits: with ten tries per screen, guessing is hopeless. */
+        fun newCode() = "%06d".format(SecureRandom().nextInt(1_000_000))
         const val HTML = "text/html; charset=utf-8"
     }
 }

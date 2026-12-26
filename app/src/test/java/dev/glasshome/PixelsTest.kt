@@ -33,11 +33,11 @@ class PixelsTest {
         var got: ByteArray? = null
         val s = LocalServer(InetAddress.getLoopbackAddress(), 0, Reply(200, "page")) { data, _ -> got = data; Reply(200, "ok") }
         val body = ByteArray(5000) { it.toByte() }
-        val bad = if (s.code == "0000") "0001" else "0000"
+        val bad = if (s.code == "000000") "000001" else "000000"
         assertEquals(403, post(s.port, bad, body))
         assertEquals(null, got)
         assertEquals(200, post(s.port, s.code, body))
-        assertArrayEquals(body, got)
+        assertArrayEquals(body, got); assertEquals(6, s.code.length)
         repeat(9) { post(s.port, bad, body) }
         assertEquals(429, post(s.port, s.code, body))
         s.close()
@@ -73,9 +73,27 @@ class PixelsTest {
         s.close()
     }
 
+    @Test fun remoteReusesItsConnectionAndClosesIt() {
+        val s = LocalServer(InetAddress.getLoopbackAddress(), 0, Reply(200, "page"), guard = object : LocalServer.Guard {
+            override fun pair() = null
+            override fun knows(token: String) = token == "secret"
+            override fun command(text: String) = "[$text]"
+        })
+        val c = java.net.Socket(InetAddress.getLoopbackAddress(), s.port).apply { soTimeout = 3000 }
+        val i = c.getInputStream().bufferedReader()
+        repeat(3) { n ->
+            c.getOutputStream().write("POST /do?t=secret HTTP/1.1\r\nContent-Length: 2\r\n\r\na$n".toByteArray())
+            while (i.readLine().isNotEmpty()) { }
+            assertEquals("[a$n]", CharArray(4).also { i.read(it) }.concatToString())
+        }
+        Thread.sleep(100); s.close()
+        assertEquals(-1, i.read())
+        c.close()
+    }
+
     /** Optional: QR_OUT=/path writes a picture for a real reader to check. */
     @Test fun qrHasTheRightShape() {
-        val q = Qr.encode("http://192.168.0.6:8088/#1234")
+        val q = Qr.encode("https://192.168.100.200:47088/#123456")
         assertEquals(29, q.size); assertTrue(q[0][0] && q[0][28] && q[28][0] && !q[7][7])
         val wifi = Qr.wifi("Home; \"5G\"", "pa:ss\\word,1".padEnd(63, 'x'))
         assertEquals("WIFI:T:WPA;S:Home\\; \\\"5G\\\";P:pa\\:ss\\\\word\\,1", wifi.substringBefore("xxx"))

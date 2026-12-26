@@ -15,7 +15,7 @@ button:active,.on{background:#fff;color:#0c0e14}.main{background:#0a6cff}:focus-
 #touch{width:100%;height:100%;border-radius:28px;background:#171923;border:1px solid #3a3e4a;display:grid;place-items:center;text-align:center;color:#c9ccd6;padding:24px;touch-action:none}
 #lab{font-size:15px;margin-bottom:-8px}.row{display:flex;gap:10px}.row>*{flex:1;padding:14px 8px;white-space:nowrap}small{color:#c9ccd6;font-size:14px;text-align:center}
 </style></head><body>
-<main id="join"><h1>Connect to the projector</h1><label for="code">Code shown on the wall</label><input id="code" inputmode="numeric" maxlength="4" autocomplete="off"><button id="go" class="main">Connect</button><p id="why" role="status"></p></main>
+<main id="join"><h1>Connect to the projector</h1><label for="code">Code shown on the wall</label><input id="code" inputmode="numeric" maxlength="6" autocomplete="off"><button id="go" class="main">Connect</button><p id="why" role="status"></p></main>
 <main id="remote" hidden><p id="note" role="status"></p>
 <div id="pad"><div id="keys"><i></i><button data-k="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><i></i><button data-k="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button data-k="ok" class="main">OK</button><button data-k="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><i></i><button data-k="down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button><i></i></div>
 <div id="touch" hidden>Move one finger to point. Tap to click.<br>Move two fingers to scroll.</div></div>
@@ -24,11 +24,11 @@ button:active,.on{background:#fff;color:#0c0e14}.main{background:#0a6cff}:focus-
 <input id="text" autocomplete="off" autocapitalize="off" enterkeyhint="go">
 <div class="row" id="find"><button id="open" class="main">Open or search</button><button id="live" hidden>Type in page</button></div>
 <div class="row" id="edit" hidden><button id="enter">Enter</button><button id="del">Delete</button></div>
-<small>Not encrypted on your Wi-Fi. Do not type passwords here.</small></main>
+<small>Encrypted between this phone and the projector.</small></main>
 <script>
 const $=i=>document.getElementById(i),store={get:()=>{try{return localStorage.t}catch(e){return mem}},set:t=>{mem=t;try{localStorage.t=t}catch(e){}}};let mem='',queue=[],busy=false,again=false,dx=0,dy=0,sy=0,failed=0;
 function join(t){$('remote').hidden=true;$('join').hidden=false;$('why').textContent=t||''}
-async function connect(){const c=$('code').value;if(c.length!==4)return join('Type the 4-digit code shown on the wall.');
+async function connect(){const c=$('code').value;if(c.length!==6)return join('Type the 6-digit code shown on the wall.');
  try{const r=await fetch('/pair?code='+encodeURIComponent(c),{method:'POST',body:'x'}),b=await r.text();if(!r.ok)return join(b);store.set(b);start()}catch(e){join('The projector did not answer. Keep its Remote screen open and try again.')}}
 function start(){$('join').hidden=true;$('remote').hidden=false;pump(true)}
 function mode(m){const p=m.startsWith('page');$('keys').hidden=p;$('touch').hidden=!p;$('bar').hidden=!p;if(!p)force=false;const w=force||m.includes('type');if(w!==live&&!(w&&document.activeElement===T&&T.value))setLive(w);$('live').hidden=!p}
@@ -62,5 +62,5 @@ const go=()=>{const v=text();if(v.trim()){send('open '+v.trim());T.blur()}};
 $('open').onclick=go;T.onkeydown=e=>{if(e.key==='Enter')live?enter():go()};$('live').onclick=()=>{force=true;setLive(true);T.focus()};
 $('enter').onclick=enter;$('del').onclick=()=>{if(last.length){last.pop();T.value=Z+last.join('')}send('del')};$('bar').onclick=()=>{send('bar');soon()};$('go').onclick=connect;$('code').onkeydown=e=>{if(e.key==='Enter')connect()};
 setInterval(()=>{if(!$('remote').hidden&&!document.hidden)pump(true)},2000);
-const c=location.hash.slice(1);if(/^\d{4}$/.test(c)){history.replaceState(null,'','/');$('code').value=c;connect()}else if(store.get())start();
+const c=location.hash.slice(1);if(/^\d{6}$/.test(c)){history.replaceState(null,'','/');$('code').value=c;connect()}else if(store.get())start();
 </script></body></html>

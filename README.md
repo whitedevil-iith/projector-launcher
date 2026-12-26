@@ -18,7 +18,7 @@ Opens a projector-sized Android TV window with the app installed. Arrow keys mov
 ## How it works
 
 - **Glass** (`Ui.kt`, `Wallpaper.kt`): Android 11 has no live blur, so the wallpaper is blurred once and each panel draws its own slice.
-- **Wallpaper** (`WallpaperActivity.kt`, `LocalServer.kt`): the phone page runs only while that screen is open and needs the code shown on it. `tools/make_wallpaper.py` makes the built-in one.
+- **Wallpaper** (`WallpaperActivity.kt`, `LocalServer.kt`): the phone page runs only while that screen is open, is encrypted and needs the code shown on it. `tools/make_wallpaper.py` makes the built-in one.
 - **Sharing** (`ShareActivity.kt`): shows steps and opens the projector's own receiver, `com.android.toofifi`. Do not remove that app.
 - **Any laptop** (`LaptopActivity.kt`, `LocalServer.kt`, `assets/share.html`, `assets/receive.html`): the laptop's browser opens a page served by the projector and sends its screen over WebRTC. It runs only while that screen is open and needs the code shown on it. Browsers allow screen capture only over HTTPS, so the projector makes its own certificate and the browser warns once.
 - **Browser** (`BrowserActivity.kt`): WebView in its own process, pointer, own keyboard, ad hosts blocked by `assets/blocked_hosts.txt`.
@@ -27,8 +27,15 @@ Opens a projector-sized Android TV window with the app installed. Arrow keys mov
 - **Sleep timer** (`Sleep.kt`): sends Pause, takes the sound and shows a black screen. If the black screen does not appear over other apps, allow it once: `adb shell appops set dev.glasshome SYSTEM_ALERT_WINDOW allow`.
 - **Kids mode** (`Kids.kt`): a simple barrier, not a lock. Forgotten PIN: `adb shell pm clear dev.glasshome` resets the whole app.
 - **Guest Wi-Fi, photos, special days** (`Typing.kt`, `Photos.kt`): kept in the app's private storage and sent nowhere.
-- **Phone remote** (`Remote.kt`, `Qr.kt`, `assets/remote.html`): a web page on port 8088, only while one of this app's screens is showing. A phone pairs with the code on the wall and is forgotten twelve hours after its last use. Android lets an app press keys only in its own windows, so it cannot control other apps. The page is plain HTTP on the local network.
+- **Phone remote** (`Remote.kt`, `Qr.kt`, `assets/remote.html`): a web page on port 8088, only while one of this app's screens is showing. A phone pairs with the code on the wall and is forgotten twelve hours after its last use. Android lets an app press keys only in its own windows, so it cannot control other apps. The page is encrypted with the projector's own certificate, so phones warn once; port 8088 only sends browsers on to it (port 47088).
 - **Hidden apps** (`Apps.kt`): factory test tools are left out of All apps.
+
+## Security
+
+- Pages for phones and laptops use HTTPS with a certificate made on the projector (`Certificate.kt`). Nobody can read what is sent. The first visit cannot prove that the page comes from the projector, so accept the warning only on your own Wi-Fi.
+- Codes have six digits, change every time, and stop working after ten wrong tries.
+- Android checks that every update is signed with the same key. The key is not in this repository.
+- Not covered: the projector's factory software, and its debugging port (ADB) if that is left on.
 
 ## Undo on the projector
 

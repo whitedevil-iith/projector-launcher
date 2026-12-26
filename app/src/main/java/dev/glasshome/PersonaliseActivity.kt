@@ -139,7 +139,7 @@ class PersonaliseActivity : PaneActivity() {
         all.forEachIndexed { i, b -> link(b.name, "${b.what} is on ${b.date()}.\n\nPress OK to change or remove it.", b.date()) { startActivity(page("birthday", i)) } }
     }
 
-    private var server: LocalServer? = null
+    private var server: java.io.Closeable? = null
     private fun stopServer() { server?.close(); server = null }
     override fun onStop() { stopServer(); super.onStop() }
 

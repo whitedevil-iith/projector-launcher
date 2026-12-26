@@ -8,7 +8,8 @@ object Web {
     private val host = Regex("^([\\p{L}\\p{N}]([\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+\\p{L}{2,}(:\\d{1,5})?([/?#]\\S*)?$")
     private val local = Regex("^(localhost|\\d{1,3}(\\.\\d{1,3}){3})(:\\d{1,5})?([/?#]\\S*)?$")
 
-    /** What was typed, as an address to open: a site if it looks like one, otherwise a search. */
+    /** What was typed, as an address to open: a site if it looks like one, otherwise a search.
+     * DuckDuckGo, because Google often answers this browser with a captcha. */
     fun address(typed: String): String? {
         val t = typed.trim()
         return when {
@@ -16,7 +17,7 @@ object Web {
             scheme.matches(t) -> t
             local.matches(t) -> "http://$t"
             host.matches(t) -> "https://$t"
-            else -> "https://www.google.com/search?q=" + URLEncoder.encode(t, "UTF-8")
+            else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(t, "UTF-8")
         }
     }
 
