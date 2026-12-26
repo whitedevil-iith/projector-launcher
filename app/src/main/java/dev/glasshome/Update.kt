@@ -35,6 +35,10 @@ object Update {
     /** Slow. Downloads the newest version if it is newer than this one. Throws IOException when GitHub cannot be reached. */
     @Synchronized fun check(c: Context): Ready? {
         checked = android.os.SystemClock.elapsedRealtime()
+        return try { look(c) } catch (e: IOException) { checked = 0; throw e } // Due again as soon as the network returns.
+    }
+
+    private fun look(c: Context): Ready? {
         val dir = File(c.cacheDir, "update")
         val (version, url) = try {
             val o = JSONObject(String(Suggestions.fetch(LATEST, 1024 * 1024)))

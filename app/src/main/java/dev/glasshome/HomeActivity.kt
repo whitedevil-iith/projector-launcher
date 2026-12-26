@@ -140,10 +140,7 @@ class HomeActivity : GlassActivity() {
         registerReceiver(tick, IntentFilter().apply { addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) })
         showTime()
         showUpdate()
-        if (Update.due()) Suggestions.pictures.execute {
-            val new = try { Update.check(this) } catch (_: java.io.IOException) { null }
-            runOnUiThread { if (!isDestroyed) { showUpdate(); if (new != null) say("Version ${new.version} is ready. Choose Update at the top.") } }
-        }
+        network.start()
         Apps.worker.execute {
             val apps = Apps.favourites(this).mapNotNull { Apps.load(this, it) }
             val rows = Suggestions.active(this).isNotEmpty()
@@ -156,7 +153,15 @@ class HomeActivity : GlassActivity() {
         }
     }
 
-    override fun onStop() { unregisterReceiver(tick); super.onStop() }
+    // After power-on, home is up before the Wi-Fi is.
+    private val network = NetworkWatch(this) {
+        if (Update.due() && NetworkWatch.address(this) != null) Suggestions.pictures.execute {
+            val new = try { if (Update.due()) Update.check(this) else null } catch (_: java.io.IOException) { null }
+            runOnUiThread { if (!isDestroyed) { showUpdate(); if (new != null) say("Version ${new.version} is ready. Choose Update at the top.") } }
+        }
+    }
+
+    override fun onStop() { network.stop(); unregisterReceiver(tick); super.onStop() }
 
     private fun showUpdate() { update.visibility = if (Update.ready != null) View.VISIBLE else View.GONE }
 
