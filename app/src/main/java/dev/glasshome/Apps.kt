@@ -41,7 +41,7 @@ object Apps {
     fun load(c: Context, pkg: String): InstalledApp? = try {
         val info = c.packageManager.getApplicationInfo(pkg, 0)
         if (!info.enabled) null
-        else InstalledApp(pkg, info.loadLabel(c.packageManager).toString(), icons.getOrPut(pkg) { square(info.loadIcon(c.packageManager)) })
+        else InstalledApp(pkg, if (pkg == PLAY_STORE) "Play Store" else info.loadLabel(c.packageManager).toString(), icons.getOrPut(pkg) { square(info.loadIcon(c.packageManager)) })
     } catch (_: PackageManager.NameNotFoundException) { null }
 
     /** Fills a square with the icon: full layers for adaptive icons, empty margins trimmed for old ones. */

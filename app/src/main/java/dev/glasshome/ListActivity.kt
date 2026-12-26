@@ -133,21 +133,46 @@ class ListActivity : PaneActivity() {
 
     private fun appRow(a: InstalledApp) { row(a.name, select = { explain("Press OK to open ${a.name}.") }) { open(a.name, Apps.intent(this, a.pkg)) }.app(a) }
 
+    // Edit apps: OK adds or removes, Left and Right change the place on home.
+
+    private val marks = LinkedHashMap<String, android.widget.TextView>()
+    private var editing: InstalledApp? = null
+    /** Apps that were uninstalled must not keep using up places. */
+    private fun chosen() = Apps.favourites(this).filter { Apps.intent(this, it) != null }
+
     private fun editRow(a: InstalledApp) {
-        fun on() = a.pkg in Apps.favourites(this)
-        fun hint() = explain(if (on()) "Press OK to remove ${a.name} from home." else "Press OK to add ${a.name} to home.")
-        lateinit var mark: android.widget.TextView
-        row(a.name, select = { hint() }) {
-            // Apps that were uninstalled must not keep using up places.
-            val now = Apps.favourites(this).filter { Apps.intent(this, it) != null }
+        row(a.name, select = { editing = a; editHint() }) {
+            val now = chosen()
             when {
-                on() -> Apps.setFavourites(this, now - a.pkg)
+                a.pkg in now -> Apps.setFavourites(this, now - a.pkg)
                 now.size >= Apps.MAX -> { say("Home is full. Remove an app first."); return@row }
                 else -> Apps.setFavourites(this, now + a.pkg)
             }
-            mark.text = if (on()) "On home" else ""
-            hint()
-        }.apply { app(a); mark = label(if (on()) "On home" else "", 24, SOFT, DIM_INK, 400); mark.setPadding(Ui.px(16), 0, 0, 0); addView(mark) }
+            showPlaces()
+        }.apply { app(a); val m = label("", 24, SOFT, DIM_INK, 400); m.setPadding(Ui.px(16), 0, 0, 0); addView(m); marks[a.pkg] = m }
+        showPlaces()
+    }
+
+    private fun showPlaces() {
+        val now = chosen()
+        marks.forEach { (pkg, m) -> m.text = (now.indexOf(pkg) + 1).let { if (it > 0) "Place $it" else "" } }
+        editHint()
+    }
+
+    private fun editHint() {
+        val a = editing ?: return
+        explain(if (a.pkg in chosen()) "Press Left or Right to move ${a.name} on home.\n\nPress OK to remove it." else "Press OK to add ${a.name} to home.")
+    }
+
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        val step = when (e.keyCode) { android.view.KeyEvent.KEYCODE_DPAD_LEFT -> -1; android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
+        val a = editing
+        if (step == 0 || a == null) return super.dispatchKeyEvent(e)
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) {
+            val now = chosen().toMutableList(); val from = now.indexOf(a.pkg); val to = from + step
+            if (from >= 0 && to in now.indices) { now.add(to, now.removeAt(from)); Apps.setFavourites(this, now); showPlaces() }
+        }
+        return true
     }
 
     companion object { fun of(c: Context, list: String) = Intent(c, ListActivity::class.java).putExtra("list", list) }

@@ -25,12 +25,22 @@ class Reply(val status: Int, val body: String, val type: String = "text/plain; c
 class LocalServer(
     address: InetAddress?, port: Int, private val page: Reply,
     private val sockets: ServerSocketFactory = ServerSocketFactory.getDefault(),
+    private val fallback: Boolean = true,
+    val code: String = "%04d".format(SecureRandom().nextInt(10000)),
+    private val guard: Guard? = null,
     private val onData: (ByteArray, InetAddress) -> Reply = { _, _ -> Reply(404, "Not found") },
 ) {
-    val code = "%04d".format(SecureRandom().nextInt(10000))
+    /** For pages that stay connected: the code is swapped once for a secret kept by the phone. */
+    interface Guard {
+        /** A new secret, or null when no phone may be added now. */
+        fun pair(): String?
+        fun knows(token: String): Boolean
+        fun command(text: String): String
+    }
+
     private val wrong = AtomicInteger()
     // A fixed port is easy to type; take any free one if it is in use.
-    private val socket: ServerSocket = try { sockets.createServerSocket(port, 8, address) } catch (_: BindException) { sockets.createServerSocket(0, 8, address) }
+    private val socket: ServerSocket = try { sockets.createServerSocket(port, 8, address) } catch (e: BindException) { if (!fallback) throw e; sockets.createServerSocket(0, 8, address) }
     val port = socket.localPort
     // Browsers open spare connections and leave them idle, so one at a time is not enough.
     private val pool = ThreadPoolExecutor(0, 8, 5, TimeUnit.SECONDS, SynchronousQueue())
@@ -59,16 +69,31 @@ class LocalServer(
         val path = request.getOrElse(1) { "" }
         send(out, when {
             request[0] == "GET" && path == "/" -> page
+            guard != null && request[0] == "POST" && path.startsWith("/do?t=") -> when {
+                !guard.knows(path.substringAfter('=')) -> Reply(401, "Not connected")
+                length !in 1..20_000 -> Reply(413, "Too long")
+                else -> body(input, length)?.let { Reply(200, guard.command(String(it).trim())) } ?: return
+            }
+            guard != null && request[0] == "POST" && path.startsWith("/pair?code=") -> when {
+                wrong.get() >= 10 -> Reply(429, "Too many wrong codes. Leave this screen on the projector and open it again.")
+                code.isEmpty() -> Reply(403, "Open Remote on the projector first.")
+                path.substringAfter('=') != code -> { wrong.incrementAndGet(); Reply(403, "Wrong code. Use the one shown on the wall.") }
+                else -> guard.pair()?.let { Reply(200, it) } ?: Reply(403, "Open Remote on the projector first.")
+            }
             request[0] != "POST" || !path.startsWith("/send?code=") -> Reply(404, "Not found")
             wrong.get() >= 10 -> Reply(429, "Too many wrong codes. Leave this screen on the projector and open it again.")
             path.substringAfter('=') != code -> { wrong.incrementAndGet(); Reply(403, "Wrong code. Use the one shown on the wall.") }
             length !in 1..MAX -> Reply(413, "This file is too large.")
             else -> {
-                val data = ByteArray(length); var n = 0
-                while (n < length) { val k = input.read(data, n, length - n); if (k < 0) return; n += k }
-                onData(data, s.inetAddress)
+                onData(body(input, length) ?: return, s.inetAddress)
             }
         })
+    }
+
+    private fun body(input: InputStream, length: Int): ByteArray? {
+        val data = ByteArray(length); var n = 0
+        while (n < length) { val k = input.read(data, n, length - n); if (k < 0) return null; n += k }
+        return data
     }
 
     private fun line(i: InputStream): String {

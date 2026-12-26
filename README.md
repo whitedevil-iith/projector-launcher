@@ -23,6 +23,7 @@ Opens a projector-sized Android TV window with the app installed. Arrow keys mov
 - **Any laptop** (`LaptopActivity.kt`, `LocalServer.kt`, `assets/share.html`, `assets/receive.html`): the laptop's browser opens a page served by the projector and sends its screen over WebRTC. It runs only while that screen is open and needs the code shown on it. Browsers allow screen capture only over HTTPS, so the projector makes its own certificate and the browser warns once.
 - **Browser** (`BrowserActivity.kt`): WebView in its own process, pointer, own keyboard, ad hosts blocked by `assets/blocked_hosts.txt`.
 - **Suggestions** (`Suggestions.kt`, `FeedView.kt`): rows below home. YouTube and Prime Video publish theirs through Android TV, which needs the TV listings permission. Netflix does not, so its row is the public weekly Top 10 for the UK, read from netflix.com/tudum. If Netflix changes that page the row disappears or stays at the last list. Nothing loads until someone scrolls down.
+- **Phone remote** (`Remote.kt`, `Qr.kt`, `assets/remote.html`): a web page on port 8088, only while one of this app's screens is showing. A phone pairs with the code on the wall and is forgotten twelve hours after its last use. Android lets an app press keys only in its own windows, so it cannot control other apps. The page is plain HTTP on the local network.
 - **Hidden apps** (`Apps.kt`): factory test tools are left out of All apps.
 
 ## Undo on the projector

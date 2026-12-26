@@ -28,13 +28,13 @@ object Wallpaper {
     /** Changes when the wallpaper does. 0 for the built-in one. */
     fun stamp(c: Context) = File(dir(c), "wall.jpg").lastModified()
 
-    private fun load(c: Context, name: String, id: Int): Bitmap {
-        val o = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.HARDWARE }
+    private fun load(c: Context, name: String, id: Int, config: Bitmap.Config = Bitmap.Config.ARGB_8888): Bitmap {
+        val o = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = config }
         val f = File(dir(c), "$name.jpg")
         return (if (isCustom(c) && f.exists()) BitmapFactory.decodeFile(f.path, o) else null) ?: BitmapFactory.decodeResource(c.resources, id, o)
     }
 
-    fun picture(c: Context) = load(c, "wall", R.drawable.wall)
+    fun picture(c: Context) = load(c, "wall", R.drawable.wall, Bitmap.Config.HARDWARE)
 
     private fun refresh(c: Context) { val s = stamp(c); if (s != cachedStamp) { cachedStamp = s; blur = null; edge = null } }
 

@@ -98,6 +98,7 @@ class BrowserActivity : GlassActivity() {
         stage.put(keyboard, 190, 340, 900, 350)
         px = Ui.width / 2f; py = Ui.height / 2f
         showStart()
+        intent.getStringExtra("open")?.let { intent.removeExtra("open"); openAddress(it) }
     }
 
     private fun buildBar() {
@@ -197,7 +198,7 @@ class BrowserActivity : GlassActivity() {
     // Start screen
 
     private fun showStart() {
-        mode = Mode.START
+        mode = Mode.START; pointing = false
         typed = null; hideKeyboard(); held.clear()
         web.stopLoading(); web.visibility = View.INVISIBLE; web.onPause()
         web.loadUrl("about:blank")
@@ -220,7 +221,7 @@ class BrowserActivity : GlassActivity() {
     private var clearHistory = false
 
     private fun go(url: String) {
-        mode = Mode.PAGE; typed = null; failed = false; clearHistory = true
+        mode = Mode.PAGE; pointing = true; typed = null; failed = false; clearHistory = true
         hideKeyboard()
         trouble.visibility = View.GONE; save.visibility = View.VISIBLE; pointer.visibility = View.VISIBLE
         bar.visibility = View.VISIBLE; address.text = pretty(url)
@@ -272,8 +273,10 @@ class BrowserActivity : GlassActivity() {
     private fun typeText(s: String) {
         val t = typed
         if (t != null) { typed = t + s; drawTyped(); return }
-        val events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(s.toCharArray()) ?: return
-        events.forEach { web.dispatchKeyEvent(it) }
+        val events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(s.toCharArray())
+        // Accents and other scripts have no key.
+        if (events == null) web.evaluateJavascript("document.execCommand('insertText',false,${JSONObject.quote(s)})", null)
+        else events.forEach { web.dispatchKeyEvent(it) }
     }
 
     private fun send(code: Int) { web.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); web.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
@@ -290,6 +293,28 @@ class BrowserActivity : GlassActivity() {
         typed = null; hideKeyboard()
         address.text = if (mode == Mode.PAGE) pretty(web.url ?: "") else HINT
         field.requestFocus()
+    }
+
+    // Phone
+
+    override fun openAddress(text: String) { Web.address(text)?.let(::go) }
+
+    override fun fromPhone(what: String, rest: String) {
+        fun number(i: Int) = rest.split(' ').getOrNull(i)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(-2000f, 2000f) ?: 0f
+        if (mode != Mode.PAGE) return
+        when (what) {
+            "text" -> typeText(rest)
+            "enter" -> enter()
+            "del" -> deleteText()
+            "bar" -> if (fullscreen == null && typed == null) showBar()
+        }
+        if (typed != null) return
+        when (what) {
+            "move" -> { px = (px + Ui.pxf(number(0))).coerceIn(0f, Ui.width - Ui.pxf(24f)); py = (py + Ui.pxf(number(1))).coerceIn(0f, Ui.height - Ui.pxf(30f)); place(); mouse(MotionEvent.ACTION_HOVER_MOVE, 0f) }
+            "scroll" -> mouse(MotionEvent.ACTION_SCROLL, number(0) / 24f)
+            // The phone has its own keyboard, so the one on the wall is not offered.
+            "click" -> { if (bar.hasFocus()) leaveBar(); hideKeyboard(); touch(MotionEvent.ACTION_DOWN); touch(MotionEvent.ACTION_UP) }
+        }
     }
 
     // Remote

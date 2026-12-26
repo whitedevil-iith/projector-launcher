@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.view.Gravity
@@ -22,6 +25,12 @@ class HomeActivity : GlassActivity() {
     private lateinit var feed: FeedView
     private lateinit var more: View
     private lateinit var update: View
+    private lateinit var status: TextView
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val speakers = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(d: Array<AudioDeviceInfo>) = showStatus()
+        override fun onAudioDevicesRemoved(d: Array<AudioDeviceInfo>) = showStatus()
+    }
     private var below = false
     private var shown: List<String>? = null
     private val tick = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = showTime() }
@@ -32,6 +41,8 @@ class HomeActivity : GlassActivity() {
         stage.addView(front, FrameLayout.LayoutParams(FILL, FILL))
         clock = text(this, "", 60, 600).apply { fontFeatureSettings = "tnum" }
         front.put(clock, 56, 40, WRAP, WRAP)
+        status = text(this, "", 24, 500, SOFT).apply { maxLines = 1; maxWidth = Ui.px(200); ellipsize = android.text.TextUtils.TruncateAt.END }
+        front.put(status, 236, 62, WRAP, WRAP)
 
         val top = GlassView(this, 36)
         val row = LinearLayout(this).apply { val p = Ui.px(8); setPadding(p, p, p, p) }
@@ -41,6 +52,7 @@ class HomeActivity : GlassActivity() {
         }
         update = button("Update") { Update.ready?.let { Update.install(this, it) } }.apply { visibility = View.GONE }
         button("HDMI") { open("HDMI", component("com.softwinner.awsource", ".MainActivity"), component("com.softwinner.awlivetv", ".MainActivity")) }
+        button("Remote") { startActivity(Intent(this, RemoteActivity::class.java)) }
         button("All apps") { startActivity(ListActivity.of(this, "apps")) }
         button("Settings") { startActivity(ListActivity.of(this, "settings")) }
         top.addView(row)
@@ -150,6 +162,7 @@ class HomeActivity : GlassActivity() {
         registerReceiver(tick, IntentFilter().apply { addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) })
         showTime()
         showUpdate()
+        audio.registerAudioDeviceCallback(speakers, null)
         network.start()
         Apps.worker.execute {
             val apps = Apps.favourites(this).mapNotNull { Apps.load(this, it) }
@@ -165,6 +178,8 @@ class HomeActivity : GlassActivity() {
 
     // After power-on, home is up before the Wi-Fi is.
     private val network = NetworkWatch(this) {
+        showStatus()
+        Remote.attach(this, false)
         if (below) { feed.retry(); refresh() }
         if (Update.due() && NetworkWatch.address(this) != null) Suggestions.pictures.execute {
             val new = try { if (Update.due()) Update.check(this) else null } catch (_: java.io.IOException) { null }
@@ -172,7 +187,13 @@ class HomeActivity : GlassActivity() {
         }
     }
 
-    override fun onStop() { network.stop(); unregisterReceiver(tick); super.onStop() }
+    override fun onStop() { audio.unregisterAudioDeviceCallback(speakers); network.stop(); unregisterReceiver(tick); super.onStop() }
+
+    /** Trouble first, then the connected speaker, otherwise nothing. */
+    private fun showStatus() {
+        status.text = if (NetworkWatch.address(this) == null) "No Wi-Fi"
+            else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }?.productName ?: ""
+    }
 
     private fun showUpdate() { update.visibility = if (Update.ready != null) View.VISIBLE else View.GONE }
 

@@ -10,7 +10,6 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
-import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -20,7 +19,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -73,17 +71,17 @@ open class GlassView(context: Context, radius: Int = 40, private val grow: Float
     private val body = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val blue = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bend = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { style = Paint.Style.STROKE; alpha = 84 }
+    private val bend = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { style = Paint.Style.STROKE; alpha = 110 }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = Ui.pxf(2f) }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = Ui.pxf(4f); color = WHITE }
+    /** Wallpaper seen through the glass, drawn once: repeating it every frame is too slow for the projector. */
+    private var baked: Bitmap? = null
     var onSelect: ((Boolean) -> Unit)? = null
 
     init {
         setWillNotDraw(false)
         clipChildren = false
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, r)
-        }
+        outlineProvider = null // Height only decides what is in front; a shadow would cost more than it shows on dark.
         elevation = Ui.pxf(14f)
     }
 
@@ -93,8 +91,17 @@ open class GlassView(context: Context, radius: Int = 40, private val grow: Float
         // Position on screen from layout only, so growing on focus does not move the wallpaper.
         var x = 0; var y = 0; var v: View? = this
         while (v != null && v.id != android.R.id.content) { x += v.left; y += v.top; v = v.parent as? View }
-        body.shader = Wallpaper.blur(context, x, y)
-        bend.shader = Wallpaper.edge(context, x, y)
+        if (baked == null || x != atX || y != atY || baked!!.width != width || baked!!.height != height) {
+            atX = x; atY = y
+            body.shader = Wallpaper.blur(context, x, y)
+            bend.shader = Wallpaper.edge(context, x, y)
+            val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888); val c = Canvas(b)
+            c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, body)
+            // Stacked strokes fade the bent edge inwards without a blur pass.
+            for (i in 1..4) band(c, Ui.pxf(1f + i * 4f), bend)
+            body.shader = null; bend.shader = null
+            baked = b.copy(Bitmap.Config.HARDWARE, false) ?: b
+        }
         val h = height.toFloat(); val w = width.toFloat()
         tint.shader = LinearGradient(0f, 0f, 0f, h, 0x4D10121C, 0x7510121C, Shader.TileMode.CLAMP)
         blue.shader = LinearGradient(0f, 0f, 0f, h, 0x800A6CFF.toInt(), 0xA8084ABE.toInt(), Shader.TileMode.CLAMP)
@@ -104,12 +111,13 @@ open class GlassView(context: Context, radius: Int = 40, private val grow: Float
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        c.drawRoundRect(0f, 0f, w, h, r, r, body)
+        baked?.let { c.drawBitmap(it, 0f, 0f, null) }
         c.drawRoundRect(0f, 0f, w, h, r, r, if (isFocused) blue else tint)
-        // Stacked strokes fade the bent edge inwards without a blur pass.
-        for (i in 1..4) band(c, Ui.pxf(1f + i * 4f), bend)
         band(c, if (isFocused) ring.strokeWidth else rim.strokeWidth, if (isFocused) ring else rim)
     }
+
+    private var atX = 0
+    private var atY = 0
 
     private fun band(c: Canvas, w: Float, p: Paint) {
         p.strokeWidth = w
@@ -238,8 +246,20 @@ open class GlassActivity : Activity() {
     private var stamp = 0L
     override fun onStart() {
         super.onStart()
+        Remote.attach(this, pairing)
         if (stamp != Wallpaper.stamp(this)) recreate()
     }
+
+    /** True on the screen that shows the code for new phones. */
+    protected open val pairing = false
+    /** True while a phone should show a touchpad instead of arrows. */
+    @Volatile var pointing = false
+        protected set
+    /** Commands from a paired phone that only some screens understand. */
+    open fun fromPhone(what: String, rest: String) {}
+    open fun openAddress(text: String) { startActivity(Intent(this, BrowserActivity::class.java).putExtra("open", text)) }
+
+    override fun onStop() { Remote.detach(this); super.onStop() }
 
     override fun onWindowFocusChanged(on: Boolean) {
         super.onWindowFocusChanged(on)

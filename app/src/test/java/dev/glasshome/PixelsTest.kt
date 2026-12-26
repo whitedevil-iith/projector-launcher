@@ -55,4 +55,29 @@ class PixelsTest {
         val hidden = "v=0\r\na=candidate:1 1 udp 2113937151 ab-cd.local 5000 typ host\r\na=candidate:2 1 udp 1 10.1.1.1 5001 typ host\r\n"
         assertEquals(hidden.replace("ab-cd.local", "192.168.0.8"), Sdp.reveal(hidden, "192.168.0.8"))
     }
+
+    @Test fun remoteNeedsPairing() {
+        val seen = ArrayList<String>()
+        val s = LocalServer(InetAddress.getLoopbackAddress(), 0, Reply(200, "page"), code = "1234", guard = object : LocalServer.Guard {
+            override fun pair() = "secret"
+            override fun knows(token: String) = token == "secret"
+            override fun command(text: String) = "keys".also { seen.add(text) }
+        })
+        fun call(path: String) = (URL("http://127.0.0.1:${s.port}$path").openConnection() as HttpURLConnection).run {
+            requestMethod = "POST"; doOutput = true; outputStream.use { it.write("ok".toByteArray()) }; responseCode
+        }
+        assertEquals(401, call("/do?t=")); assertEquals(401, call("/do?t=1234")); assertEquals(emptyList<String>(), seen)
+        assertEquals(200, call("/pair?code=1234")); assertEquals(200, call("/do?t=secret")); assertEquals(listOf("ok"), seen)
+        repeat(10) { assertEquals(403, call("/pair?code=0000")) }
+        assertEquals(429, call("/pair?code=1234"))
+        s.close()
+    }
+
+    /** Optional: QR_OUT=/path writes a picture for a real reader to check. */
+    @Test fun qrHasTheRightShape() {
+        val q = Qr.encode("http://192.168.0.6:8088/#1234")
+        assertEquals(29, q.size); assertTrue(q[0][0] && q[0][28] && q[28][0] && !q[7][7])
+        val out = System.getenv("QR_OUT") ?: return
+        java.io.File(out).writeText("P1\n37 37\n" + (-4 until 33).joinToString("\n") { y -> (-4 until 33).joinToString(" ") { x -> if (q.getOrNull(y)?.getOrNull(x) == true) "1" else "0" } })
+    }
 }

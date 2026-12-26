@@ -15,20 +15,26 @@ import java.net.InetAddress
  * receiving; OK opens it.
  */
 class ShareActivity : PaneActivity() {
-    private class Device(val name: String, val browser: Boolean = false, val steps: (String?) -> List<String>)
+    private class Device(val name: String, val browser: Boolean = false, val airplay: Boolean = false, val steps: List<String>)
     private val devices = listOf(
-        Device("iPhone or iPad") { listOf("Open **Control Centre**", "Tap **Screen Mirroring**", choose(it)) },
-        Device("Android phone") { listOf("Swipe down to **quick settings**", "Tap **Smart View**, **Cast** or **Screen share**", choose(null)) },
-        Device("Windows laptop") { listOf("Press **Windows + K**", choose(null)) },
-        Device("Mac") { listOf("Open **Control Centre**", "Click **Screen Mirroring**", choose(it)) },
-        Device("Any laptop", true) { listOf("Press **OK** on the remote", "Open the address shown in the laptop's **browser**", "Type the code and choose what to share") },
+        Device("iPhone or iPad", airplay = true, steps = listOf("Open **Control Centre**", "Tap **Screen Mirroring**", "Choose")),
+        Device("Android phone", steps = listOf("Swipe down to **quick settings**", "Tap **Smart View**, **Cast** or **Screen share**", "Choose")),
+        Device("Windows laptop", steps = listOf("Press **Windows + K**", "Choose")),
+        Device("Mac", airplay = true, steps = listOf("Open **Control Centre**", "Click **Screen Mirroring**", "Choose")),
+        Device("Any laptop", browser = true, steps = listOf("Press **OK** on the remote", "Open the address shown in the laptop's **browser**", "Type the code and choose what to share")),
     )
     private var current = devices[0]
     private var airplay: String? = null
     private var nsd: NsdManager? = null
     private var search: NsdManager.DiscoveryListener? = null
 
-    private fun choose(name: String?) = if (name == null) "Choose the projector" else "Choose **$name**"
+    /** The name the receiver app gives itself for Miracast. Empty on other projectors. */
+    private var miracast = ""
+
+    private fun readName() = Apps.worker.execute {
+        val name = try { Runtime.getRuntime().exec(arrayOf("getprop", "persist.miracast.devName")).inputStream.bufferedReader().readText().trim() } catch (_: java.io.IOException) { "" }
+        runOnUiThread { if (!isDestroyed && name != miracast) { miracast = name; show() } }
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -43,13 +49,16 @@ class ShareActivity : PaneActivity() {
     private fun show() {
         detail.removeAllViews()
         var y = 44
-        current.steps(airplay).forEachIndexed { i, s ->
+        val name = (if (current.airplay) airplay else null) ?: miracast
+        current.steps.map { if (it == "Choose" && name.isEmpty()) "Choose the projector" else it }.forEachIndexed { i, s ->
             detail.put(text(this, "${i + 1}", 28, 600).apply { gravity = Gravity.CENTER; background = rounded(CHIP, 26) }, 48, y, 52, 52)
             val t = text(this, rich(s), 34).apply { gravity = Gravity.CENTER_VERTICAL; setLineSpacing(0f, 1.15f); minHeight = Ui.px(52) }
             detail.put(t, 124, y, 524, WRAP)
             t.measure(android.view.View.MeasureSpec.makeMeasureSpec(Ui.px(524), android.view.View.MeasureSpec.EXACTLY), 0)
             y += (t.measuredHeight * 52f / Ui.px(52)).toInt() + 30
         }
+        // Large, so guests can match it with the list on their own device.
+        if (!current.browser && name.isNotEmpty()) detail.put(text(this, name, 52, 650).apply { maxLines = 2 }, 124, y - 14, 540, WRAP)
         val hint = if (!onWifi()) "**The projector is not on Wi-Fi.** Connect it in Settings first."
             else if (current.browser) "Also for Linux and Chromebook.\nNothing to install."
             else "Use the same Wi-Fi on both.\nProjector not in the list? Press OK."
@@ -64,6 +73,7 @@ class ShareActivity : PaneActivity() {
 
     override fun onStart() {
         super.onStart()
+        readName()
         network.start()
     }
 
