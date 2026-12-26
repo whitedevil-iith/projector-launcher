@@ -64,6 +64,10 @@ object Suggestions {
             val s = from.find { it.pkg == q.getString(1) }
             if (s == null || q.getString(2) != TvContract.Channels.TYPE_PREVIEW) null else Channel(q.getLong(0), s, q.getString(3).orEmpty())
         }
+        // Apps publish nothing until a home screen asks them to. The rows arrive some seconds later.
+        from.filter { s -> channels.none { it.source === s } }.forEach {
+            c.sendBroadcast(Intent(TvContract.ACTION_INITIALIZE_PROGRAMS).setPackage(it.pkg).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
+        }
         val items = read(c, TvContract.PreviewPrograms.CONTENT_URI, TvContract.PreviewPrograms.COLUMN_CHANNEL_ID, TvContract.PreviewPrograms.COLUMN_PACKAGE_NAME,
             TvContract.PreviewPrograms.COLUMN_TITLE, TvContract.PreviewPrograms.COLUMN_SHORT_DESCRIPTION, TvContract.PreviewPrograms.COLUMN_POSTER_ART_URI,
             TvContract.PreviewPrograms.COLUMN_INTENT_URI, TvContract.PreviewPrograms.COLUMN_WEIGHT, TvContract.PreviewPrograms.COLUMN_THUMBNAIL_URI) { q ->

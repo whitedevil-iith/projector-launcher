@@ -69,6 +69,9 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
         large.bitmap = null; title.text = ""; about.text = ""
     }
 
+    /** Loads pictures that failed, for when the Wi-Fi comes back. */
+    fun retry() { lines.getOrNull(row)?.let(::load); lines.getOrNull(row + 1)?.let(::load) }
+
     val isEmpty get() = lines.isEmpty()
 
     fun start() {
@@ -99,11 +102,11 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
         if (l.asked) return
         l.asked = true
         val mine = generation
-        l.cards.forEach { card ->
+        l.cards.filter { it.image.bitmap == null }.forEach { card ->
             Suggestions.pictures.execute {
                 if (mine != generation) return@execute
                 val b = Suggestions.picture(context.applicationContext, card.item.picture, Ui.px(480), Ui.px(270))
-                post { if (mine == generation) { card.image.bitmap = b; if (card.isFocused) large.bitmap = b } }
+                post { if (mine == generation) { if (b == null) l.asked = false; card.image.bitmap = b; if (card.isFocused) large.bitmap = b } }
             }
         }
     }

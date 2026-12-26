@@ -81,9 +81,9 @@ class HomeActivity : GlassActivity() {
 
     private fun slide() {
         front.visibility = View.VISIBLE
-        front.animate().translationY(if (below) -Ui.height.toFloat() else 0f).setDuration(320).setInterpolator(Ui.ease)
+        front.animate().translationY(if (below) -Ui.height.toFloat() else 0f).withLayer().setDuration(320).setInterpolator(Ui.ease)
             .withEndAction { if (below) front.visibility = View.INVISIBLE }
-        feed.animate().translationY(if (below) 0f else Ui.height.toFloat()).setDuration(320).setInterpolator(Ui.ease)
+        feed.animate().translationY(if (below) 0f else Ui.height.toFloat()).withLayer().setDuration(320).setInterpolator(Ui.ease)
             .withEndAction { if (!below) feed.visibility = View.GONE }
     }
 
@@ -155,6 +155,7 @@ class HomeActivity : GlassActivity() {
 
     // After power-on, home is up before the Wi-Fi is.
     private val network = NetworkWatch(this) {
+        if (below) { if (feed.isEmpty) fillFeed() else feed.retry() }
         if (Update.due() && NetworkWatch.address(this) != null) Suggestions.pictures.execute {
             val new = try { if (Update.due()) Update.check(this) else null } catch (_: java.io.IOException) { null }
             runOnUiThread { if (!isDestroyed) { showUpdate(); if (new != null) say("Version ${new.version} is ready. Choose Update at the top.") } }

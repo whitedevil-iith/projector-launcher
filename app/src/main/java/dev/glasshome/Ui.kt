@@ -124,7 +124,7 @@ open class GlassView(context: Context, radius: Int = 40, private val grow: Float
     }
 }
 
-fun View.animateGrow(to: Float) { animate().scaleX(to).scaleY(to).setDuration(280).setInterpolator(Ui.ease) }
+fun View.animateGrow(to: Float) { animate().scaleX(to).scaleY(to).setDuration(200).setInterpolator(Ui.ease) }
 
 /** A button that turns white with dark text when selected. */
 class Pill(context: Context, private val radius: Int) : LinearLayout(context) {
