@@ -33,7 +33,7 @@ class LocalServer(
     /** For pages that stay connected: the code is swapped once for a secret kept by the phone. */
     interface Guard {
         /** A new secret, or null when no phone may be added now. */
-        fun pair(): String?
+        fun pair(name: String): String?
         fun knows(token: String): Boolean
         fun command(text: String): String
     }
@@ -90,7 +90,7 @@ class LocalServer(
                 wrong.get() >= 10 -> Reply(429, "Too many wrong codes. Leave this screen on the projector and open it again.")
                 code.isEmpty() -> Reply(403, "Open Remote on the projector first.")
                 path.substringAfter('=') != code -> { wrong.incrementAndGet(); Reply(403, "Wrong code. Use the one shown on the wall.") }
-                else -> guard.pair()?.let { Reply(200, it) } ?: Reply(403, "Open Remote on the projector first.")
+                else -> guard.pair(if (length in 1..100) body(input, length)?.let { String(it) }.orEmpty() else "")?.let { Reply(200, it) } ?: Reply(403, "Open Remote on the projector first.")
             }
             request[0] != "POST" || !path.startsWith("/send?code=") -> Reply(404, "Not found")
             wrong.get() >= 10 -> Reply(429, "Too many wrong codes. Leave this screen on the projector and open it again.")

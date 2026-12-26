@@ -29,6 +29,7 @@ abstract class TypingActivity : GlassActivity() {
         panel.put(field, 48, 118, 804, 84)
         panel.put(text(this, hint, 24, 400, SOFT).apply { maxLines = 1 }, 48, 218, WRAP, WRAP)
         val k = KeyboardView(this)
+        if (hidden) k.onReveal = { this.hidden = !it; drawText() }
         k.plain = true; k.names = names; k.reset(names && start.isEmpty(), if (digits) 0 else 1)
         k.onText = ::type; k.onDelete = ::delete; k.onEnter = ::enter
         stage.put(k, 190, 336, 900, 350)
@@ -80,7 +81,7 @@ class WifiActivity : TypingActivity() {
     private var second = false
     private fun askPassword(name: String) {
         second = true
-        ask("Password for $name", "It shows on the wall while you type. Leave empty if there is none.", "", 63) { password ->
+        ask("Password for $name", "Choose Show to see it on the wall. Leave empty if there is none.", "", 63, hidden = true) { password ->
             when {
                 password.isNotEmpty() && password.length < 8 -> say("Wi-Fi passwords have at least 8 characters.")
                 Qr.wifi(name, password).toByteArray().size > Qr.MAX -> say("This name and password are too long for a code.")
@@ -98,7 +99,7 @@ class PinActivity : TypingActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (Kids.on(this)) check()
-        else ask("Choose a PIN", "Four digits. You need them to leave kids mode.", limit = 4, digits = true) { pin ->
+        else ask("Choose a PIN", "Four digits. You need them to leave kids mode.", limit = 4, digits = true, hidden = true) { pin ->
             if (!pin.matches(Regex("[0-9]{4}"))) say("Type four digits.") else { Personal.prefs(this).edit().putString("pin", pin).apply(); finish() }
         }
     }

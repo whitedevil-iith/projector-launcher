@@ -13,7 +13,7 @@ private val DAY = DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.UK)
 private val DAY_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.UK)
 private fun Birthday.date(): String = LocalDate.of(2024, month, day).format(DAY)
 
-/** Settings pages: Personalise, special days, sleep timer and kids mode. */
+/** Settings pages: Personalise, special days, weather, sleep timer, kids mode, connected phones and browsing data. */
 class PersonaliseActivity : PaneActivity() {
     private var at = 0
 
@@ -24,6 +24,9 @@ class PersonaliseActivity : PaneActivity() {
             "birthdays" -> birthdays()
             "sleep" -> sleep()
             "kids" -> kids()
+            "weather" -> weather()
+            "phones" -> phones()
+            "browsing" -> browsing()
             "kidsApps" -> kidsApps()
             "birthday" -> birthday(intent.getIntExtra("index", -1))
             else -> top()
@@ -59,8 +62,54 @@ class PersonaliseActivity : PaneActivity() {
         link("Special days", "Add birthdays, anniversaries and other days. On the day, home shows a cake or flowers and the name.") { startActivity(page("birthdays")) }
         link("Festival themes", "Characters and a short animation on home around each festival. Choose which ones you want.") { startActivity(page("festivals")) }
         toggle("Greeting", Personal.GREETING, { "Shows \"Good evening\", what is coming up, or a festival greeting under the clock." })
+        link("Weather", "Temperature and sky beside the clock, for a town you choose.", Weather.town(this) ?: "Off") { startActivity(page("weather")) }
         toggle("Clock screensaver", Personal.SAVER, { "Shows a dim clock after three minutes without a key press on home." })
         toggle("Night dimming", Personal.NIGHT, { "Makes the wallpaper darker from 8 in the evening until 6 in the morning." })
+    }
+
+    private fun weather() {
+        panes("Weather")
+        val town = Weather.town(this)
+        for (t in Weather.found) link(t.name, "${t.name}\n${t.area}\n\nPress OK to choose it.", t.area.substringAfterLast(", ")) { Weather.choose(this, t); say("Weather for ${t.name} is on"); recreate() }
+        link(if (town == null) "Choose a town" else "Change town", (if (town == null) "Off." else "Now: $town.") +
+            "\n\nThe weather comes from Open-Meteo.com. It receives the town's rough position every half hour while home is open, and this home's internet address. No account.") { startActivity(Intent(this, TownActivity::class.java)) }
+        if (town == null) return
+        val f = Weather.fahrenheit(this)
+        link("Temperature", "Press OK for ${if (f) "Celsius" else "Fahrenheit"}.", if (f) "Fahrenheit" else "Celsius") { Weather.setFahrenheit(this, !f); recreate() }
+        link("Turn off", "Removes the town and stops asking for the weather.") { Weather.choose(this, null); recreate() }
+    }
+
+    private fun phones() {
+        panes("Connected phones")
+        val all = Remote.phones(this)
+        if (all.isEmpty()) { link("No phones", "Choose Remote on home to connect one. Phones are forgotten twelve hours after the last use.") { }; return }
+        fun remove(name: String, about: String, side: String, action: () -> Unit) {
+            var sure = false
+            row(name, select = { sure = false; explain("$about\n\nPress OK to disconnect.") }) { if (sure) { action(); say("Disconnected"); recreate() } else { sure = true; explain("Press OK again to disconnect.") } }.apply {
+                addView(label(name, 30), LinearLayout.LayoutParams(0, WRAP, 1f)); addView(label(side, 24, SOFT, DIM_INK, 400))
+            }
+        }
+        for (p in all.reversed()) {
+            val time = if (p.joined == 0L) "" else android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(p.joined))
+            remove(p.name, if (time.isEmpty()) p.name else "${p.name}, connected at $time.", time) { Remote.forget(this, p) }
+        }
+        if (all.size > 1) remove("All phones", "All ${all.size} phones.", "") { Remote.forget(this) }
+    }
+
+    private fun browsing() {
+        panes("Browsing data")
+        var sure = false
+        row("Clear now", select = { sure = false; explain("Signs out of all sites in the browser and removes cookies, site data and stored pages. Bookmarks stay.\n\nApps such as YouTube are not affected.") }) {
+            if (!sure) { sure = true; explain("Press OK again to clear everything the browser stored."); return@row }
+            explain("Clearing")
+            Apps.worker.execute { val ok = Browsing.clear(applicationContext); runOnUiThread { if (!isDestroyed) explain(if (ok) "Cleared." else "Something could not be removed. Try again.") } }
+        }.apply { addView(label("Clear now", 30)) }
+        fun state() = if (Browsing.forgets(this)) "On" else "Off"
+        fun hint() = explain("Clears the same things every time the browser is closed, so nobody stays signed in.\n\nPress OK to turn ${if (Browsing.forgets(this)) "off" else "on"}.")
+        lateinit var mark: android.widget.TextView
+        row("Clear on closing", select = ::hint) { Browsing.setForgets(this, !Browsing.forgets(this)); mark.text = state(); hint() }.apply {
+            addView(label("Clear on closing", 30), LinearLayout.LayoutParams(0, WRAP, 1f)); mark = label(state(), 26, SOFT, DIM_INK, 400); addView(mark)
+        }
     }
 
     private fun sleep() {

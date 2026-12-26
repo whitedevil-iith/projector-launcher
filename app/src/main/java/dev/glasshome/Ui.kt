@@ -36,6 +36,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Ui.init(this)
+        // In case the power went while the browser was open.
+        if (getProcessName().endsWith(":browser") && Browsing.forgets(this)) Browsing.delete(this)
     }
 }
 

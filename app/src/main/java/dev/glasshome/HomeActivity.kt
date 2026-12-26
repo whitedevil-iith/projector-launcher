@@ -26,6 +26,7 @@ class HomeActivity : GlassActivity() {
     private lateinit var more: View
     private lateinit var update: View
     private lateinit var status: TextView
+    private lateinit var weather: TextView
     private lateinit var greeting: TextView
     private lateinit var share: GlassView
     private lateinit var browser: GlassView
@@ -46,7 +47,8 @@ class HomeActivity : GlassActivity() {
         clock = text(this, "", 60, 600).apply { fontFeatureSettings = "tnum" }
         front.put(clock, 56, 30, WRAP, WRAP)
         status = text(this, "", 24, 500, SOFT).apply { maxLines = 1; maxWidth = Ui.px(200); ellipsize = android.text.TextUtils.TruncateAt.END }
-        front.put(status, 236, 52, WRAP, WRAP)
+        weather = text(this, "", 24, 500, SOFT).apply { maxLines = 1; maxWidth = Ui.px(230); ellipsize = android.text.TextUtils.TruncateAt.END }
+        front.put(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; addView(status); addView(weather) }, 236, 30, WRAP, 74)
         greeting = text(this, "", 26, 500, SOFT).apply { maxLines = 1; maxWidth = Ui.px(560); ellipsize = android.text.TextUtils.TruncateAt.END }
         front.put(greeting, 58, 98, WRAP, WRAP)
 
@@ -129,7 +131,7 @@ class HomeActivity : GlassActivity() {
     /** Looks for rows that are still missing; leaves the page alone if nothing changed. */
     private fun refresh() {
         Suggestions.pictures.execute {
-            if (Suggestions.active(this).all { it.pkg in feed.sources }) return@execute
+            if (Suggestions.active(this).all { it.pkg in feed.sources || (it.pkg == Suggestions.CONTINUE && !feed.isEmpty) }) return@execute
             val from = Suggestions.country()
             val rows = Suggestions.load(this)
             runOnUiThread {
@@ -297,6 +299,10 @@ class HomeActivity : GlassActivity() {
         val sleep = SleepTimer.left(this)
         status.text = if (NetworkWatch.address(this) == null) "No Wi-Fi" else if (sleep > 0) "Dark in $sleep min"
             else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }?.productName ?: ""
+        status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
+        weather.text = Weather.line(this)
+        weather.visibility = if (weather.text.isEmpty()) View.GONE else View.VISIBLE
+        if (NetworkWatch.address(this) != null) Weather.refresh(applicationContext) { runOnUiThread { if (!isDestroyed) showStatus() } }
     }
 
     private fun showUpdate() { update.visibility = if (Update.ready != null) View.VISIBLE else View.GONE }

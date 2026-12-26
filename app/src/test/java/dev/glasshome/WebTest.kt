@@ -31,4 +31,9 @@ class WebTest {
         assertFalse(Web.blocked("net", list))
         assertFalse(Web.blocked(null, list))
     }
+
+    @Test fun weatherSendsOnlyARoughPlace() {
+        assertEquals("latitude=51.5&longitude=-0.1", Weather.place(51.50853, -0.12574))
+        assertEquals("Sunny", Weather.word(0, true)); assertEquals("Clear", Weather.word(1, false)); assertEquals("Rain", Weather.word(81, true)); assertEquals("", Weather.word(12, true))
+    }
 }

@@ -117,7 +117,7 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
     }
 
     private inner class Card(val item: Suggestion) : FrameLayout(context) {
-        val image = Picture(context, 18)
+        val image = Picture(context, 18).apply { progress = item.progress }
         init {
             clipChildren = false; isFocusable = true; isClickable = true
             contentDescription = item.title
@@ -147,11 +147,19 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
             set(b) { field = b; image.setImageBitmap(b) }
         var ringed = false
             set(v) { field = v; invalidate() }
+        /** How much was watched, 0 to 1. */
+        var progress = 0f
+        private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
 
         init { clipChildren = false; addView(image, LayoutParams(FILL, FILL)) }
 
         override fun dispatchDraw(c: Canvas) {
             super.dispatchDraw(c)
+            if (progress > 0) {
+                val l = Ui.pxf(16f); val y = height - Ui.pxf(18f); val w = width - 2 * l; val h = Ui.pxf(6f)
+                bar.color = 0x99000000.toInt(); c.drawRoundRect(l, y, l + w, y + h, h, h, bar)
+                bar.color = WHITE; c.drawRoundRect(l, y, l + w * progress, y + h, h, h, bar)
+            }
             if (ringed) { val g = Ui.pxf(4f); val r = Ui.pxf(radius.toFloat()) + g; c.drawRoundRect(-g, -g, width + g, height + g, r, r, ring) }
         }
     }

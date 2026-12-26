@@ -28,6 +28,9 @@ Opens a projector-sized Android TV window with the app installed. Arrow keys mov
 - **Kids mode** (`Kids.kt`): a simple barrier, not a lock. Forgotten PIN: `adb shell pm clear dev.glasshome` resets the whole app.
 - **Guest Wi-Fi, photos, special days** (`Typing.kt`, `Photos.kt`): kept in the app's private storage and sent nowhere.
 - **Phone remote** (`Remote.kt`, `Qr.kt`, `assets/remote.html`): a web page on port 8088, only while one of this app's screens is showing. A phone pairs with the code on the wall and is forgotten twelve hours after its last use. Android lets an app press keys only in its own windows, so it cannot control other apps. The page is encrypted with the projector's own certificate, so phones warn once; port 8088 only sends browsers on to it (port 47088).
+- **Continue watching** (`Suggestions.kt`): what apps report to Android TV as half watched. Needs the same permission as the other rows.
+- **Weather** (`Weather.kt`): off until a town is chosen. Asks Open-Meteo.com every half hour while home is open, with the town's position rounded to one decimal.
+- **Browsing data** (`Browsing.kt`): stops the browser's process and deletes its folder, on request or whenever the browser closes.
 - **Hidden apps** (`Apps.kt`): factory test tools are left out of All apps.
 
 ## Security

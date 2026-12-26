@@ -19,6 +19,10 @@ class KeyboardView(context: Context) : GlassView(context, 34) {
     var names = false
     /** Not the browser: an apostrophe instead of ".com", and Next instead of Go. */
     var plain = false
+    /** For passwords: a key that shows or hides what was typed takes the place of the apostrophe, which is also under #+=. */
+    var onReveal: ((Boolean) -> Unit)? = null
+    private var revealed = false
+    private val fourth get() = if (onReveal != null) (if (revealed) "Hide" else "Show") else if (plain) "'" else ".com"
     private var symbols = false
     private var shift = false
     private var row = 1
@@ -30,7 +34,7 @@ class KeyboardView(context: Context) : GlassView(context, 34) {
     private fun rows(): List<List<String>> = (if (symbols)
         listOf(keys("1234567890"), keys("@#&_-+()/*"), keys("\"':;!?%=~$"), keys(",.<>[]{}\\|"))
     else listOf(keys("1234567890"), keys("qwertyuiop"), keys("asdfghjkl-"), keys("zxcvbnm./:")).map { r -> if (shift) r.map { it.uppercase() } else r }) +
-        listOf(listOf(if (symbols) "abc" else "#+=", "Shift", "Space", if (plain) "'" else ".com", "Delete", if (plain) "Next" else "Go"))
+        listOf(listOf(if (symbols) "abc" else "#+=", "Shift", "Space", fourth, "Delete", if (plain) "Next" else "Go"))
     private val last = floatArrayOf(1.4f, 1.6f, 3f, 1.2f, 1.6f, 1.2f)
 
     /** Left edge and width of a key, in tenths of the row. */
@@ -64,7 +68,7 @@ class KeyboardView(context: Context) : GlassView(context, 34) {
             0 -> { symbols = !symbols; shift = false }
             1 -> { shift = !shift; symbols = false }
             2 -> { onText(" "); if (names) shift = true }
-            3 -> onText(if (plain) "'" else ".com")
+            3 -> onReveal?.let { revealed = !revealed; it(revealed) } ?: onText(fourth)
             4 -> onDelete()
             5 -> onEnter()
         }

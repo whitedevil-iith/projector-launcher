@@ -98,6 +98,7 @@ class BrowserActivity : GlassActivity() {
         stage.put(keyboard, 190, 340, 900, 350)
         px = Ui.width / 2f; py = Ui.height / 2f
         showStart()
+        Browsing.opened(this, id)
         intent.getStringExtra("open")?.let { intent.removeExtra("open"); openAddress(it) }
     }
 
@@ -419,7 +420,8 @@ class BrowserActivity : GlassActivity() {
     override fun onPause() { held.clear(); super.onPause() }
     override fun onStop() { web.onPause(); CookieManager.getInstance().flush(); super.onStop() }
     override fun onStart() { super.onStart(); if (mode == Mode.PAGE) web.onResume() }
-    override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
+    override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy(); if (isFinishing) Browsing.closed(this, id) }
+    private val id = "${android.os.Process.myPid()} ${System.identityHashCode(this)}"
 
     private companion object { const val HINT = "Search or type an address" }
 }

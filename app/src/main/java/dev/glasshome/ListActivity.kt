@@ -98,11 +98,13 @@ class ListActivity : PaneActivity() {
         val pm = packageManager
         listOf(
             Triple("Picture size and shape", "Make the picture bigger or smaller, or straighten slanted edges.", component("ashd.rockchip.keystone", ".MainActivity")),
-            Triple("Personalise", "Special days, festival themes, greeting, clock screensaver and night dimming.", Intent(this, PersonaliseActivity::class.java)),
+            Triple("Personalise", "Special days, festival themes, greeting, weather, clock screensaver and night dimming.", Intent(this, PersonaliseActivity::class.java)),
             Triple("Sleep timer", "Pause what is playing and go dark after a while.", Intent(this, PersonaliseActivity::class.java).putExtra("page", "sleep")),
             Triple("Kids mode", "Show only the apps you choose until a PIN is typed.", Intent(this, PersonaliseActivity::class.java).putExtra("page", "kids")),
             Triple("Photo slideshow", "Send photos from your phone and play them on the wall.", Intent(this, PhotosActivity::class.java)),
             Triple("Wallpaper", "Use your own photo behind the glass.", Intent(this, WallpaperActivity::class.java)),
+            Triple("Connected phones", "See which phones can use the remote and disconnect them.", Intent(this, PersonaliseActivity::class.java).putExtra("page", "phones")),
+            Triple("Browsing data", "Remove sign-ins and everything else the browser stored.", Intent(this, PersonaliseActivity::class.java).putExtra("page", "browsing")),
             Triple("Suggestions", "Choose which apps show suggestions below the home screen.", of(this, "suggestions")),
             Triple("Uninstall apps", "Remove apps you no longer use.", of(this, "remove")),
             Triple("Wi-Fi", "Choose a network.", Intent(Settings.ACTION_WIFI_SETTINGS)),

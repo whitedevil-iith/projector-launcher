@@ -9,7 +9,7 @@ input,button{font:inherit;color:#fff;border-radius:16px;border:1px solid #6b7080
 input{user-select:text;-webkit-user-select:text;width:100%}button{font-weight:600;background:#22252f;border:0;touch-action:none}
 button:active,.on{background:#fff;color:#0c0e14}.main{background:#0a6cff}:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .live{border-color:#fff;background:#22252f}#code{font-size:28px;letter-spacing:.2em}#note{min-height:1.35em;margin:0;color:#c9ccd6;text-align:center}
-#pad{flex:1;min-height:220px;display:grid;place-items:center}
+#pad{flex:1;min-height:180px;display:grid;place-items:center}
 #keys{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px;width:min(100%,46dvh);aspect-ratio:1}
 #keys button{font-size:30px;padding:0}#keys svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto;pointer-events:none}
 #touch{width:100%;height:100%;border-radius:28px;background:#171923;border:1px solid #3a3e4a;display:grid;place-items:center;text-align:center;color:#c9ccd6;padding:24px;touch-action:none}
@@ -20,16 +20,17 @@ button:active,.on{background:#fff;color:#0c0e14}.main{background:#0a6cff}:focus-
 <div id="pad"><div id="keys"><i></i><button data-k="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><i></i><button data-k="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button data-k="ok" class="main">OK</button><button data-k="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><i></i><button data-k="down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button><i></i></div>
 <div id="touch" hidden>Move one finger to point. Tap to click.<br>Move two fingers to scroll.</div></div>
 <div class="row"><button data-k="back">Back</button><button data-k="home">Home</button><button id="bar" hidden>Address</button></div>
+<div class="row"><button data-k="quieter" aria-label="Quieter">Vol −</button><button data-k="mute">Mute</button><button data-k="louder" aria-label="Louder">Vol +</button></div>
 <label for="text" id="lab">Search or open a site</label>
 <input id="text" autocomplete="off" autocapitalize="off" enterkeyhint="go">
-<div class="row" id="find"><button id="open" class="main">Open or search</button><button id="live" hidden>Type in page</button></div>
+<div class="row" id="find"><button id="open" class="main">Open</button><button id="paste">Paste link</button><button id="live" hidden>Type in page</button></div>
 <div class="row" id="edit" hidden><button id="enter">Enter</button><button id="del">Delete</button></div>
 <small>Encrypted between this phone and the projector.</small></main>
 <script>
-const $=i=>document.getElementById(i),store={get:()=>{try{return localStorage.t}catch(e){return mem}},set:t=>{mem=t;try{localStorage.t=t}catch(e){}}};let mem='',queue=[],busy=false,again=false,dx=0,dy=0,sy=0,failed=0;
+const U=navigator.userAgent,$=i=>document.getElementById(i),store={get:()=>{try{return localStorage.t}catch(e){return mem}},set:t=>{mem=t;try{localStorage.t=t}catch(e){}}};let mem='',queue=[],busy=false,again=false,dx=0,dy=0,sy=0,failed=0;
 function join(t){$('remote').hidden=true;$('join').hidden=false;$('why').textContent=t||''}
 async function connect(){const c=$('code').value;if(c.length!==6)return join('Type the 6-digit code shown on the wall.');
- try{const r=await fetch('/pair?code='+encodeURIComponent(c),{method:'POST',body:'x'}),b=await r.text();if(!r.ok)return join(b);store.set(b);start()}catch(e){join('The projector did not answer. Keep its Remote screen open and try again.')}}
+ try{const r=await fetch('/pair?code='+encodeURIComponent(c),{method:'POST',body:/iPhone/.test(U)?'iPhone':/iPad/.test(U)?'iPad':/Android/.test(U)?'Android phone':'Computer'}),b=await r.text();if(!r.ok)return join(b);store.set(b);start()}catch(e){join('The projector did not answer. Keep its Remote screen open and try again.')}}
 function start(){$('join').hidden=true;$('remote').hidden=false;pump(true)}
 function mode(m){const p=m.startsWith('page');$('keys').hidden=p;$('touch').hidden=!p;$('bar').hidden=!p;if(!p)force=false;const w=force||m.includes('type');if(w!==live&&!(w&&document.activeElement===T&&T.value))setLive(w);$('live').hidden=!p}
 async function pump(f){if(busy){if(f)again=true;return}const q=queue.splice(0,40);
@@ -42,7 +43,7 @@ async function pump(f){if(busy){if(f)again=true;return}const q=queue.splice(0,40
  busy=false;if(queue.length||dx||dy||sy)pump();else if(again){again=false;pump(true)}}
 const send=c=>{queue.push(c);pump()};
 document.querySelectorAll('[data-k]').forEach(b=>{let t,n;const k=b.dataset.k,stop=()=>{clearTimeout(t);clearInterval(n)};
- b.onpointerdown=e=>{e.preventDefault();b.dataset.p=1;send(k);if('up down left right'.includes(k))t=setTimeout(()=>{n=setInterval(()=>{if(queue.length<2)send(k)},130)},420)};
+ b.onpointerdown=e=>{e.preventDefault();b.dataset.p=1;send(k);if('up down left right louder quieter'.split(' ').includes(k))t=setTimeout(()=>{n=setInterval(()=>{if(queue.length<2)send(k)},130)},420)};
  b.onpointerup=b.onpointercancel=b.onpointerleave=stop;b.onclick=e=>{if(e.detail===0)send(k)}});
 const fingers=new Map();let moved=0,most=0,at=0;const pad=$('touch');
 pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);if(!fingers.size){moved=0;most=0;at=Date.now()}fingers.set(e.pointerId,[e.clientX,e.clientY]);most=Math.max(most,fingers.size)};
@@ -59,6 +60,9 @@ T.oninput=()=>{if(!live)return;const had=T.value.includes(Z),v=[...T.value.repla
 const enter=()=>{send('enter');last=[];T.value=Z;soon()},soon=()=>{for(const t of[350,900])setTimeout(()=>pump(true),t)};
 const text=()=>{const v=T.value.replaceAll(Z,'').replace(/\s+/g,' ');T.value='';return v};
 const go=()=>{const v=text();if(v.trim()){send('open '+v.trim());T.blur()}};
+// One tap: a copied link opens at once, other text waits in the box.
+$('paste').onclick=async()=>{let v='';try{v=await navigator.clipboard.readText()}catch(e){T.focus();return $('lab').textContent='Hold a finger on the box, choose Paste, then Open.'}
+ const u=(v.match(/https?:\/\/[^\s"<>]+/i)||[])[0];if(u){send('open '+u);T.value='';return $('lab').textContent='Search or open a site'}T.value=v.replace(/\s+/g,' ').slice(0,500);$('lab').textContent=v?'No link found. Check the text, then choose Open.':'Nothing copied. Copy a link first.'};
 $('open').onclick=go;T.onkeydown=e=>{if(e.key==='Enter')live?enter():go()};$('live').onclick=()=>{force=true;setLive(true);T.focus()};
 $('enter').onclick=enter;$('del').onclick=()=>{if(last.length){last.pop();T.value=Z+last.join('')}send('del')};$('bar').onclick=()=>{send('bar');soon()};$('go').onclick=connect;$('code').onkeydown=e=>{if(e.key==='Enter')connect()};
 setInterval(()=>{if(!$('remote').hidden&&!document.hidden)pump(true)},2000);

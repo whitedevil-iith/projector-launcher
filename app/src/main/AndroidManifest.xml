@@ -64,6 +64,8 @@
         <activity android:name=".SlideshowActivity" android:screenOrientation="landscape" />
         <activity android:name=".SleepActivity" android:launchMode="singleInstance" android:excludeFromRecents="true" android:screenOrientation="landscape" />
         <receiver android:name=".SleepReceiver" android:exported="false" />
+        <receiver android:name=".ForgetReceiver" android:exported="false" />
+        <activity android:name=".TownActivity" android:screenOrientation="landscape" />
         <activity android:name=".ListActivity" android:screenOrientation="landscape" />
         <!-- Own process, so all of the browser's memory is returned when it closes. -->
         <activity

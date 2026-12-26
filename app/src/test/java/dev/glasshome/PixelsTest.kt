@@ -59,7 +59,7 @@ class PixelsTest {
     @Test fun remoteNeedsPairing() {
         val seen = ArrayList<String>()
         val s = LocalServer(InetAddress.getLoopbackAddress(), 0, Reply(200, "page"), code = "1234", guard = object : LocalServer.Guard {
-            override fun pair() = "secret"
+            override fun pair(name: String) = "secret"
             override fun knows(token: String) = token == "secret"
             override fun command(text: String) = "keys".also { seen.add(text) }
         })
@@ -75,7 +75,7 @@ class PixelsTest {
 
     @Test fun remoteReusesItsConnectionAndClosesIt() {
         val s = LocalServer(InetAddress.getLoopbackAddress(), 0, Reply(200, "page"), guard = object : LocalServer.Guard {
-            override fun pair() = null
+            override fun pair(name: String) = null
             override fun knows(token: String) = token == "secret"
             override fun command(text: String) = "[$text]"
         })

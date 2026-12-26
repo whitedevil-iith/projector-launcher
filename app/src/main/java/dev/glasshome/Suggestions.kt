@@ -17,7 +17,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
-class Suggestion(val title: String, val about: String, val picture: String, val intent: Intent?)
+class Suggestion(val title: String, val about: String, val picture: String, val intent: Intent?, val progress: Float = 0f)
 class SuggestionRow(val pkg: String, val name: String, val items: List<Suggestion>)
 
 /** Rows below the home screen. Nothing is fetched until someone scrolls down to them. */
@@ -27,7 +27,10 @@ object Suggestions {
     private const val NETFLIX = "com.netflix.mediaclient"
     private const val PER_ROW = 12
     private const val ROWS_PER_APP = 3
+    /** Not an app: what several of them report as half watched. */
+    const val CONTINUE = "continue"
     val SOURCES = listOf(
+        Source(CONTINUE, "Continue watching", "Carry on where you stopped, in apps that report this to Android TV. Netflix does not."),
         Source("com.google.android.youtube.tv", "YouTube", "Suggestions from the YouTube app, based on the account signed in there."),
         Source("com.amazon.amazonvideo.livingroom", "Prime Video", "Suggestions from the Prime Video app, based on the account signed in there."),
         Source(NETFLIX, "Netflix", "This week's most watched in your country, from Netflix's public list. The country comes from the projector's time zone. Netflix does not share personal suggestions."),
@@ -37,7 +40,7 @@ object Suggestions {
     private fun prefs(c: Context) = c.getSharedPreferences("home", Context.MODE_PRIVATE)
     fun isOn(c: Context, s: Source) = prefs(c).getBoolean("suggest ${s.pkg}", true)
     fun set(c: Context, s: Source, on: Boolean) = prefs(c).edit().putBoolean("suggest ${s.pkg}", on).apply()
-    fun installed(c: Context) = SOURCES.filter { Apps.intent(c, it.pkg) != null }
+    fun installed(c: Context) = SOURCES.filter { Apps.intent(c, it.pkg) != null }.let { if (it.isEmpty()) it else SOURCES.take(1) + it }
     fun active(c: Context) = installed(c).filter { isOn(c, it) }
 
     /** Android asks the person once; after that only turning a source on in Settings asks again. */
@@ -51,9 +54,26 @@ object Suggestions {
     fun load(c: Context): List<SuggestionRow> {
         if (HttpResponseCache.getInstalled() == null) try { HttpResponseCache.install(File(c.cacheDir, "pictures"), 24L * 1024 * 1024) } catch (_: IOException) { }
         val on = active(c)
-        val published = if (allowed(c)) published(c, on.filter { it.pkg != NETFLIX }) else emptyList()
+        val published = if (allowed(c)) (if (on.any { it.pkg == CONTINUE }) unfinished(c) else emptyList()) + published(c, on.filter { it.pkg != NETFLIX && it.pkg != CONTINUE }) else emptyList()
         return published + if (on.any { it.pkg == NETFLIX }) netflix(c) else emptyList()
     }
+
+    // --- What apps say was left half watched ---
+
+    private fun unfinished(c: Context): List<SuggestionRow> = try {
+        val t = TvContract.WatchNextPrograms.CONTENT_URI
+        read(c, t, TvContract.WatchNextPrograms.COLUMN_PACKAGE_NAME, TvContract.WatchNextPrograms.COLUMN_TITLE, TvContract.WatchNextPrograms.COLUMN_EPISODE_TITLE, TvContract.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION,
+            TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI, TvContract.WatchNextPrograms.COLUMN_THUMBNAIL_URI, TvContract.WatchNextPrograms.COLUMN_INTENT_URI, TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS,
+            TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS, TvContract.WatchNextPrograms.COLUMN_DURATION_MILLIS, TvContract.WatchNextPrograms.COLUMN_BROWSABLE) { q ->
+            val pkg = q.getString(0).orEmpty(); val art = q.getString(4) ?: q.getString(5); val go = link(q.getString(6), pkg)
+            // Not browsable: the person removed it.
+            if (art == null || go == null || (!q.isNull(10) && q.getInt(10) == 0) || Apps.intent(c, pkg) == null) null
+            else q.getLong(7) to Suggestion(q.getString(1).orEmpty(), listOf(appName(c, pkg), q.getString(2) ?: q.getString(3)).filter { !it.isNullOrBlank() }.joinToString(". "), art, go,
+                if (q.getLong(9) > 0) (q.getLong(8).toFloat() / q.getLong(9)).coerceIn(0f, 1f) else 0f)
+        }.sortedByDescending { it.first }.take(PER_ROW).map { it.second }.let { if (it.isEmpty()) emptyList() else listOf(SuggestionRow(CONTINUE, "Continue watching", it)) }
+    } catch (_: SecurityException) { emptyList() } catch (_: IllegalArgumentException) { emptyList() }
+
+    private fun appName(c: Context, pkg: String) = try { c.packageManager.run { getApplicationLabel(getApplicationInfo(pkg, 0)).toString() } } catch (_: PackageManager.NameNotFoundException) { null }
 
     // --- Rows that apps publish through Android TV ---
 

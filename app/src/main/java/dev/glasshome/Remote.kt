@@ -36,8 +36,15 @@ object Remote {
 
     private fun file(c: Context) = File(c.filesDir, "remotes")
     /** Phones are forgotten twelve hours after they were last used. */
-    private fun phones(c: Context) = file(c).let { if (it.exists() && System.currentTimeMillis() - it.lastModified() in 0..KEEP) it.readLines() else emptyList() }
-    fun forget(c: Context) { file(c).delete() }
+    fun phones(c: Context) = file(c).let { if (it.exists() && System.currentTimeMillis() - it.lastModified() in 0..KEEP) it.readLines().map { l -> l.split('|').let { Phone(it[0], it.getOrElse(1) { "Phone" }, it.getOrNull(2)?.toLongOrNull() ?: 0) } } else emptyList() }
+    class Phone(val token: String, val name: String, val joined: Long)
+    private fun write(c: Context, l: List<Phone>) = file(c).writeText(l.joinToString("\n") { "${it.token}|${it.name}|${it.joined}" })
+    @Synchronized fun forget(c: Context) { file(c).delete() }
+    @Synchronized fun forget(c: Context, p: Phone) {
+        val used = file(c).lastModified()
+        phones(c).filter { it.token != p.token }.let { if (it.isEmpty()) forget(c) else { write(c, it); file(c).setLastModified(used) } }
+    }
+    @Synchronized private fun add(c: Context, p: Phone) = write(c, (phones(c) + p).takeLast(PHONES))
 
     fun attach(a: GlassActivity, pairing: Boolean) {
         screen = a
@@ -69,14 +76,14 @@ object Remote {
     }
 
     private class Guard(private val c: Context) : LocalServer.Guard {
-        override fun pair(): String? {
+        override fun pair(name: String): String? {
             if (code == null) return null
             val token = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-            file(c).writeText((phones(c) + token).takeLast(PHONES).joinToString("\n"))
+            add(c, Phone(token, name.filter { it.isLetter() || it == ' ' }.take(20).trim().ifEmpty { "Phone" }, System.currentTimeMillis()))
             screen?.let { s -> s.runOnUiThread { (s as? RemoteActivity)?.paired() } }
             return token
         }
-        override fun knows(token: String) = token.length == 32 && token in phones(c)
+        override fun knows(token: String) = token.length == 32 && phones(c).any { it.token == token }
         override fun command(text: String): String {
             if (text.isNotEmpty()) file(c).setLastModified(System.currentTimeMillis())
             text.lines().take(50).forEach(::act)
@@ -98,6 +105,7 @@ object Remote {
         s.runOnUiThread {
             if (s.isDestroyed || screen !== s) return@runOnUiThread
             when (what) {
+                "louder", "quieter", "mute" -> volume(s, what)
                 "home" -> s.startActivity(Intent(s, HomeActivity::class.java))
                 "open" -> s.openAddress(rest.take(2000))
                 "type" -> try { s.fromPhone(what, java.net.URLDecoder.decode(rest, "UTF-8").take(2000)) } catch (_: IllegalArgumentException) { }
@@ -105,6 +113,13 @@ object Remote {
             }
         }
     }
+}
+
+private fun volume(s: GlassActivity, what: String) {
+    val a = s.getSystemService(android.media.AudioManager::class.java); val music = android.media.AudioManager.STREAM_MUSIC
+    if (a.isVolumeFixed) return s.say("The volume cannot be changed here. Use the speaker.")
+    a.adjustStreamVolume(music, when (what) { "louder" -> android.media.AudioManager.ADJUST_RAISE; "quieter" -> android.media.AudioManager.ADJUST_LOWER; else -> android.media.AudioManager.ADJUST_TOGGLE_MUTE }, 0)
+    s.say(if (a.isStreamMute(music)) "Sound off" else "Volume ${a.getStreamVolume(music)} of ${a.getStreamMaxVolume(music)}")
 }
 
 class RemoteActivity : GlassActivity() {
@@ -141,7 +156,7 @@ class RemoteActivity : GlassActivity() {
         g.put(text(this, "The phone warns once that the connection is not private. That is expected here: choose Advanced or Show Details, then continue.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.2f) }, 56, 266, 620, WRAP)
         g.put(text(this, "If it asks for a code, type:", 26, 400, SOFT), 56, 392, WRAP, WRAP)
         g.put(text(this, Remote.code ?: "", 72, 650).apply { fontFeatureSettings = "tnum"; letterSpacing = .08f }, 56, 424, WRAP, WRAP)
-        g.put(text(this, "Works in Glass Home and its browser, not inside other apps. Press OK to disconnect all phones.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f) }, 56, 530, 1070, WRAP)
+        g.put(text(this, "Works in Glass Home and its browser, not inside other apps. Press OK to disconnect all phones, or choose one in Settings, Connected phones.", 26, 400, SOFT).apply { setLineSpacing(0f, 1.25f) }, 56, 530, 1070, WRAP)
         g.put(QrView(this, "https://$ip:${Remote.SECURE}/#${Remote.code}", "QR code for the remote"), 728, 108, 400, 400)
     }
 
