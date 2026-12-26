@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 
 /** The page below home: the selected suggestion large at the top, rows of pictures under it. */
 class FeedView(context: Context, private val open: (Suggestion) -> Unit) : FrameLayout(context) {
-    private inner class Line(val view: View, val cards: List<Card>) { var at = 0; var asked = false }
+    private inner class Line(val view: View, val cards: List<Card>) { var at = 0 }
     private val title = text(context, "", 44, 650).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.08f) }
     private val about = text(context, "", 26, 400, SOFT).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.25f) }
     private val large = Picture(context, 24)
@@ -91,6 +91,7 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
         val l = lines.getOrNull(to) ?: return false
         row = to
         load(l); lines.getOrNull(to + 1)?.let(::load)
+        lines.forEachIndexed { i, x -> if (i !in to - 1..to + 1) x.cards.forEach { it.drop() } }
         list.animate().translationY(-Ui.px(LINE).toFloat() * to).setDuration(280).setInterpolator(Ui.ease)
         lines.forEachIndexed { i, x -> x.view.animate().alpha(if (i < to) 0f else if (i == to) 1f else .55f).setDuration(200) }
         l.cards.getOrNull(l.at)?.requestFocus()
@@ -103,21 +104,26 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
         else -> false
     }
 
+    /** Only the pictures on screen and one more, so rows appear sooner. */
     private fun load(l: Line) {
-        if (l.asked) return
-        l.asked = true
-        val mine = generation
-        l.cards.filter { it.image.bitmap == null }.forEach { card ->
-            Suggestions.pictures.execute {
-                if (mine != generation) return@execute
-                val b = Suggestions.picture(context.applicationContext, card.item.picture, Ui.px(480), Ui.px(270))
-                post { if (mine == generation) { if (b == null) l.asked = false; card.image.bitmap = b; if (card.isFocused) large.bitmap = b } }
-            }
-        }
+        for (i in l.at - 4..l.at + 5) l.cards.getOrNull(i)?.load()
     }
 
     private inner class Card(val item: Suggestion) : FrameLayout(context) {
         val image = Picture(context, 18).apply { progress = item.progress }
+        @Volatile private var wanted = false
+        fun load() {
+            if (wanted) return
+            wanted = true
+            val mine = generation
+            Suggestions.pictures.execute {
+                if (mine != generation || !wanted) return@execute
+                val b = Suggestions.picture(context.applicationContext, item.picture, Ui.px(480), Ui.px(270))
+                post { if (mine != generation || !wanted || image.bitmap != null) b?.recycle() else { if (b == null) wanted = false; image.bitmap = b; if (isFocused) large.bitmap = b } }
+            }
+        }
+        /** Gives the memory back; the picture stays in the cache on disk. */
+        fun drop() { wanted = false; val b = image.bitmap ?: return; image.bitmap = null; if (large.bitmap !== b) b.recycle() }
         init {
             clipChildren = false; isFocusable = true; isClickable = true
             contentDescription = item.title
@@ -126,7 +132,7 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
             setOnFocusChangeListener { _, on ->
                 image.ringed = on; animateGrow(if (on) 1.05f else 1f)
                 if (on) {
-                    lines.getOrNull(row)?.let { it.at = it.cards.indexOf(this) }
+                    lines.getOrNull(row)?.let { it.at = it.cards.indexOf(this); load(it) }
                     val strip = parent as View
                     (strip.parent as HorizontalScrollView).let { it.post { it.smoothScrollTo(left - Ui.px(56), 0) } }
                     title.text = item.title; about.text = item.about; large.bitmap = image.bitmap

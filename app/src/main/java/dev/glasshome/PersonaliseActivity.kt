@@ -99,7 +99,7 @@ class PersonaliseActivity : PaneActivity() {
     private fun browsing() {
         panes("Browsing data")
         var sure = false
-        row("Clear now", select = { sure = false; explain("Signs out of all sites in the browser and removes cookies, site data and stored pages. Bookmarks stay.\n\nApps such as YouTube are not affected.") }) {
+        row("Clear now", select = { sure = false; explain("Signs out of all sites in the browser and removes cookies, stored pages, the last page, and zoom and ad choices. Bookmarks stay.\n\nApps such as YouTube are not affected.") }) {
             if (!sure) { sure = true; explain("Press OK again to clear everything the browser stored."); return@row }
             explain("Clearing")
             Apps.worker.execute { val ok = Browsing.clear(applicationContext); runOnUiThread { if (!isDestroyed) explain(if (ok) "Cleared." else "Something could not be removed. Try again.") } }

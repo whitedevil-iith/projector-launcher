@@ -36,4 +36,17 @@ class WebTest {
         assertEquals("latitude=51.5&longitude=-0.1", Weather.place(51.50853, -0.12574))
         assertEquals("Sunny", Weather.word(0, true)); assertEquals("Clear", Weather.word(1, false)); assertEquals("Rain", Weather.word(81, true)); assertEquals("", Weather.word(12, true))
     }
+
+    @Test fun keepsChoicesPerSite() {
+        assertEquals("bbc.co.uk", Web.site("https://www.BBC.co.uk/news?x=1")); assertEquals("a.example", Web.site("http://me:pw@a.example:8080/"))
+        assertNull(Web.site("about:blank")); assertNull(Web.site(null))
+        assertEquals(125, Web.nextZoom(100)); assertEquals(100, Web.nextZoom(75)); assertEquals(100, Web.nextZoom(33))
+    }
+
+    @Test fun blockListLeavesKnownSitesAlone() {
+        val list = java.io.File("src/main/assets/blocked_hosts.txt").readLines().toSet()
+        assertTrue(list.size > 3000 && list.all { '.' in it && it == it.trim().lowercase() })
+        for (h in listOf("www.youtube.com", "i.ytimg.com", "r1.googlevideo.com", "fonts.gstatic.com", "www.hotstar.com", "github.com", "duckduckgo.com", "www.bbc.co.uk", "static.files.bbci.co.uk", "maps.googleapis.com", "upload.wikimedia.org")) assertFalse(h, Web.blocked(h, list))
+        assertTrue(Web.blocked("securepubads.g.doubleclick.net", list))
+    }
 }

@@ -7,10 +7,11 @@ import android.content.Intent
 import java.io.File
 
 /**
- * Forgetting what the browser stored: sign-ins, cookies, site data and copies of pages. Bookmarks stay.
+ * Forgetting what the browser stored: sign-ins, cookies, site data, copies of pages, the last page and choices for sites. Bookmarks stay.
  * The browser is a process of its own, so it is stopped first and its folder removed; nothing can be missed.
  */
 object Browsing {
+    const val SITES = "sites"
     // Files, because a changed setting is not seen in a process that is already running.
     private fun flag(c: Context) = File(c.filesDir, "forget")
     fun forgets(c: Context) = flag(c).exists()
@@ -34,7 +35,7 @@ object Browsing {
     }
 
     /** Only while no web page is loaded. */
-    fun delete(c: Context) = listOf(File(c.dataDir, "app_webview"), File(c.cacheDir, "WebView"), File(c.cacheDir, "org.chromium.android_webview")).map { !it.exists() || it.deleteRecursively() }.all { it }
+    fun delete(c: Context) = c.deleteSharedPreferences(SITES) and listOf(File(c.dataDir, "app_webview"), File(c.cacheDir, "WebView"), File(c.cacheDir, "org.chromium.android_webview")).map { !it.exists() || it.deleteRecursively() }.all { it }
 }
 
 class ForgetReceiver : BroadcastReceiver() {

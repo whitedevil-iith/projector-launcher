@@ -21,6 +21,14 @@ object Web {
         }
     }
 
+    private val site = Regex("^https?://(?:[^/?#@]*@)?([^/?#:]+)", RegexOption.IGNORE_CASE)
+    /** The name that settings for a site are kept under. */
+    fun site(url: String?): String? = site.find(url.orEmpty())?.groupValues?.get(1)?.lowercase()?.removePrefix("www.")
+
+    /** The next step when the zoom button is pressed. */
+    fun nextZoom(now: Int) = ZOOMS[(ZOOMS.indexOf(now) + 1) % ZOOMS.size]
+    private val ZOOMS = listOf(100, 125, 150, 200, 75)
+
     fun blocked(host: String?, list: Set<String>): Boolean {
         var h = host?.lowercase() ?: return false
         while (true) {

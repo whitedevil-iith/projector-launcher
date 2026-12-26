@@ -46,7 +46,16 @@ class BrowserActivity : GlassActivity() {
     private lateinit var pointer: ImageView
     private lateinit var trouble: GlassView
     private lateinit var troubleText: TextView
-    private lateinit var blocked: Set<String>
+    /** Read when the first page asks for something, off the main thread. */
+    private val blocked by lazy { assets.open("blocked_hosts.txt").bufferedReader().readLines().filter { it.isNotBlank() }.toHashSet() }
+    /** False while a site is open for which the person allowed ads. */
+    @Volatile private var blocking = true
+    private lateinit var zoom: Pill
+    private lateinit var zoomLabel: TextView
+    private lateinit var ads: Pill
+    private lateinit var adsLabel: TextView
+    private lateinit var last: Pill
+    private lateinit var lastLabel: TextView
     private var typed: String? = null // The address being typed, or null.
     private var failed = false
     private var fullscreen: View? = null
@@ -75,7 +84,6 @@ class BrowserActivity : GlassActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        blocked = assets.open("blocked_hosts.txt").bufferedReader().readLines().filter { it.isNotBlank() }.toSet()
         web = PageView(this).apply { visibility = View.INVISIBLE }
         stage.addView(web, FrameLayout.LayoutParams(FILL, FILL))
         setUpWeb()
@@ -110,12 +118,14 @@ class BrowserActivity : GlassActivity() {
             address = label("", 30, WHITE, INK, 400); addView(address, LinearLayout.LayoutParams(0, WRAP, 1f))
             setOnClickListener { startTyping() }
         }
-        save = Pill(this, 32).apply {
-            setPadding(Ui.px(32), 0, Ui.px(32), 0); saveLabel = label("Save", 26); addView(saveLabel)
-            setOnClickListener { toggleSaved() }
-        }
+        fun button(name: String, action: () -> Unit): Pair<Pill, TextView> { val l: TextView; return Pill(this, 32).apply { setPadding(Ui.px(26), 0, Ui.px(26), 0); l = label(name, 26); addView(l); setOnClickListener { action() } } to l }
+        button("Save", ::toggleSaved).let { save = it.first; saveLabel = it.second }
+        button("Zoom 100%", ::changeZoom).let { zoom = it.first; zoomLabel = it.second }
+        button("Ads blocked", ::toggleAds).let { ads = it.first; adsLabel = it.second }
+        button("", { sites().getString("last", null)?.let(::go) }).let { last = it.first; lastLabel = it.second }
+        lastLabel.apply { maxLines = 1; maxWidth = Ui.px(480); ellipsize = android.text.TextUtils.TruncateAt.END }
         line.addView(field, LinearLayout.LayoutParams(0, FILL, 1f))
-        line.addView(save, LinearLayout.LayoutParams(WRAP, FILL))
+        for (v in listOf(zoom, ads, save, last)) line.addView(v, LinearLayout.LayoutParams(WRAP, FILL))
         bar.addView(line, FrameLayout.LayoutParams(FILL, FILL))
         progress = View(this).apply { background = rounded(WHITE, 2); pivotX = 0f; scaleX = 0f }
         bar.put(progress, 40, 74, FILL, 3)
@@ -149,14 +159,18 @@ class BrowserActivity : GlassActivity() {
                 return r.url.scheme?.lowercase() !in setOf("http", "https")
             }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
-                if (!r.isForMainFrame && Web.blocked(r.url.host, blocked)) WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), "".byteInputStream()) else null
+                if (r.isForMainFrame) { blocking = blocks(r.url.toString()); null }
+                else if (blocking && Web.blocked(r.url.host, blocked)) WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), "".byteInputStream()) else null
             override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) {
                 if (mode != Mode.PAGE) return
+                blocking = blocks(url)
                 failed = false; trouble.visibility = View.GONE; hideKeyboard()
                 if (typed == null) { address.text = pretty(url); bar.visibility = View.VISIBLE }
             }
+            override fun onPageCommitVisible(v: WebView, url: String) { if (mode == Mode.PAGE) applyZoom(url) }
             override fun onPageFinished(v: WebView, url: String) {
                 if (mode != Mode.PAGE || failed) return
+                applyZoom(url); remember()
                 web.alpha = 1f
                 progress.scaleX = 0f
                 if (typed == null && !bar.hasFocus()) bar.visibility = View.GONE
@@ -199,11 +213,14 @@ class BrowserActivity : GlassActivity() {
     // Start screen
 
     private fun showStart() {
+        remember()
         mode = Mode.START; pointing = false
         typed = null; hideKeyboard(); held.clear()
         web.stopLoading(); web.visibility = View.INVISIBLE; web.onPause()
         web.loadUrl("about:blank")
-        trouble.visibility = View.GONE; pointer.visibility = View.GONE; save.visibility = View.GONE
+        trouble.visibility = View.GONE; pointer.visibility = View.GONE; for (v in listOf(save, zoom, ads)) v.visibility = View.GONE
+        lastLabel.text = "Reopen ${sites().getString("lastName", "")}"
+        last.visibility = if (sites().contains("last")) View.VISIBLE else View.GONE
         bar.visibility = View.VISIBLE; tiles.visibility = View.VISIBLE; progress.scaleX = 0f
         address.text = HINT
         tiles.removeAllViews()
@@ -224,7 +241,8 @@ class BrowserActivity : GlassActivity() {
     private fun go(url: String) {
         mode = Mode.PAGE; pointing = true; typed = null; failed = false; clearHistory = true
         hideKeyboard()
-        trouble.visibility = View.GONE; save.visibility = View.VISIBLE; pointer.visibility = View.VISIBLE
+        trouble.visibility = View.GONE; for (v in listOf(save, zoom, ads)) v.visibility = View.VISIBLE
+        last.visibility = View.GONE; showChoices(url); pointer.visibility = View.VISIBLE
         bar.visibility = View.VISIBLE; address.text = pretty(url)
         // Transparent, not INVISIBLE, until the page appears: an INVISIBLE view cannot take focus.
         web.alpha = 0f; web.visibility = View.VISIBLE
@@ -257,8 +275,43 @@ class BrowserActivity : GlassActivity() {
     }
 
     private fun showBar() {
-        web.url?.let { saveLabel.text = if (saved(it)) "Remove" else "Save"; address.text = pretty(it) }
+        web.url?.let { showChoices(it); saveLabel.text = if (saved(it)) "Remove" else "Save"; address.text = pretty(it) }
         bar.visibility = View.VISIBLE; held.clear(); field.requestFocus()
+    }
+
+    // What is kept about sites. All of it goes when browsing data is cleared.
+
+    private fun sites() = getSharedPreferences(Browsing.SITES, Context.MODE_PRIVATE)
+    private fun zoomOf(url: String?) = sites().getInt("zoom ${Web.site(url)}", 100)
+    private fun blocks(url: String?) = !sites().getBoolean("ads ${Web.site(url)}", false)
+
+    private fun showChoices(url: String) { zoomLabel.text = "Zoom ${zoomOf(url)}%"; adsLabel.text = if (blocks(url)) "Ads blocked" else "Ads allowed" }
+
+    private fun changeZoom() {
+        val url = web.url ?: return; val key = "zoom ${Web.site(url) ?: return}"
+        val next = Web.nextZoom(zoomOf(url))
+        sites().edit().apply { if (next == 100) remove(key) else putInt(key, next) }.apply()
+        showChoices(url); applyZoom(url, true)
+    }
+    /** Text wraps again at the new size, but sites laid out for wide screens can still be cut off on the right. */
+    private fun applyZoom(url: String, changed: Boolean = false) {
+        val z = zoomOf(url)
+        if (changed || z != 100) web.evaluateJavascript("document.documentElement.style.zoom='${if (z == 100) "" else "$z%"}'", null)
+    }
+
+    private fun toggleAds() {
+        val url = web.url ?: return; val site = Web.site(url) ?: return
+        val allow = blocks(url)
+        sites().edit().apply { if (allow) putBoolean("ads $site", true) else remove("ads $site") }.apply()
+        blocking = !allow; showChoices(url); web.reload()
+        say(if (allow) "Ads are allowed on $site" else "Ads are blocked on $site")
+    }
+
+    /** Home closes the browser, so the page is kept for the start screen. */
+    private fun remember() {
+        val url = web.url ?: return
+        if (mode != Mode.PAGE || failed || Web.site(url) == null || Browsing.forgets(this)) return
+        sites().edit().putString("last", url).putString("lastName", web.title?.takeIf { it.isNotBlank() } ?: pretty(url)).apply()
     }
 
     // Typing
@@ -418,7 +471,7 @@ class BrowserActivity : GlassActivity() {
     }
 
     override fun onPause() { held.clear(); super.onPause() }
-    override fun onStop() { web.onPause(); CookieManager.getInstance().flush(); super.onStop() }
+    override fun onStop() { remember(); web.onPause(); CookieManager.getInstance().flush(); super.onStop() }
     override fun onStart() { super.onStart(); if (mode == Mode.PAGE) web.onResume() }
     override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy(); if (isFinishing) Browsing.closed(this, id) }
     private val id = "${android.os.Process.myPid()} ${System.identityHashCode(this)}"
