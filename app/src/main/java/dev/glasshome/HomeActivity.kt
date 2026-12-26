@@ -88,14 +88,24 @@ class HomeActivity : GlassActivity() {
     }
 
     private fun fillFeed() {
-        if (!feed.isEmpty) { feed.start(); return }
-        feed.note("Loading suggestions")
+        if (feed.isEmpty) feed.note("Loading suggestions") else feed.start()
+        refresh()
+        // YouTube and Prime Video need a moment the first time they are asked.
+        feed.removeCallbacks(later); feed.postDelayed(later, 12_000)
+    }
+    private val later = Runnable { if (below) refresh() }
+
+    /** Looks for rows that are still missing; leaves the page alone if nothing changed. */
+    private fun refresh() {
         Suggestions.pictures.execute {
+            if (Suggestions.active(this).all { it.pkg in feed.sources }) return@execute
             val rows = Suggestions.load(this)
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                if (rows.isEmpty()) feed.note("No suggestions yet. Open YouTube or Prime Video once, or check the Wi-Fi.")
-                else { feed.fill(rows); if (below) feed.start() }
+                when {
+                    isDestroyed || !below -> {}
+                    rows.isEmpty() -> if (feed.isEmpty) feed.note("No suggestions yet. Open YouTube or Prime Video once, or check the Wi-Fi.")
+                    rows.any { it.pkg !in feed.sources } -> { feed.fill(rows); feed.start() }
+                }
             }
         }
     }
@@ -155,7 +165,7 @@ class HomeActivity : GlassActivity() {
 
     // After power-on, home is up before the Wi-Fi is.
     private val network = NetworkWatch(this) {
-        if (below) { if (feed.isEmpty) fillFeed() else feed.retry() }
+        if (below) { feed.retry(); refresh() }
         if (Update.due() && NetworkWatch.address(this) != null) Suggestions.pictures.execute {
             val new = try { if (Update.due()) Update.check(this) else null } catch (_: java.io.IOException) { null }
             runOnUiThread { if (!isDestroyed) { showUpdate(); if (new != null) say("Version ${new.version} is ready. Choose Update at the top.") } }

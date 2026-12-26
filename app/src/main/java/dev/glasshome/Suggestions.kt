@@ -18,7 +18,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 class Suggestion(val title: String, val about: String, val picture: String, val intent: Intent?)
-class SuggestionRow(val name: String, val items: List<Suggestion>)
+class SuggestionRow(val pkg: String, val name: String, val items: List<Suggestion>)
 
 /** Rows below the home screen. Nothing is fetched until someone scrolls down to them. */
 object Suggestions {
@@ -30,7 +30,7 @@ object Suggestions {
     val SOURCES = listOf(
         Source("com.google.android.youtube.tv", "YouTube", "Suggestions from the YouTube app, based on the account signed in there."),
         Source("com.amazon.amazonvideo.livingroom", "Prime Video", "Suggestions from the Prime Video app, based on the account signed in there."),
-        Source(NETFLIX, "Netflix", "This week's most watched in India, from Netflix's public list. Netflix does not share personal suggestions."),
+        Source(NETFLIX, "Netflix", "This week's most watched in the UK, from Netflix's public list. Netflix does not share personal suggestions."),
     )
     val pictures = Executors.newFixedThreadPool(3)!!
 
@@ -78,7 +78,7 @@ object Suggestions {
         }.groupBy { it.first }
         from.flatMap { s ->
             channels.filter { it.source === s && it.id in items }.take(ROWS_PER_APP).map { ch ->
-                SuggestionRow(if (ch.name.contains(s.name, true) || ch.name.isBlank()) ch.name.ifBlank { s.name } else "${s.name}: ${ch.name}",
+                SuggestionRow(s.pkg, if (ch.name.contains(s.name, true) || ch.name.isBlank()) ch.name.ifBlank { s.name } else "${s.name}: ${ch.name}",
                     items.getValue(ch.id).sortedByDescending { it.second }.take(PER_ROW).map { it.third })
             }
         }
@@ -98,13 +98,13 @@ object Suggestions {
     // --- Netflix's public weekly Top 10 ---
 
     private fun netflix(c: Context): List<SuggestionRow> = listOf("" to "films", "/tv" to "series").mapNotNull { (path, kind) ->
-        val saved = File(c.filesDir, "netflix-$kind")
+        val saved = File(c.filesDir, "netflix-uk-$kind")
         val list = Top10.decode(if (saved.exists()) saved.readText() else "")
         val fresh = if (list.isNotEmpty() && System.currentTimeMillis() - saved.lastModified() in 0..12 * 3600_000L) list else try {
-            Top10.parse(String(fetch("https://www.netflix.com/tudum/top10/india$path", 6 * 1024 * 1024)), if (path.isEmpty()) "MOVIES" else "SERIES")
+            Top10.parse(String(fetch("https://www.netflix.com/tudum/top10/united-kingdom$path", 6 * 1024 * 1024)), if (path.isEmpty()) "MOVIES" else "SERIES")
                 .also { if (it.isNotEmpty()) saved.writeText(Top10.encode(it)) }.ifEmpty { list }
         } catch (_: IOException) { list } // Offline or changed: last week's list is better than none.
-        if (fresh.isEmpty()) null else SuggestionRow("Netflix: top $kind in India", fresh.map {
+        if (fresh.isEmpty()) null else SuggestionRow(NETFLIX, "Netflix: top $kind in the UK", fresh.map {
             Suggestion(it.title, it.about, it.picture, Intent(Intent.ACTION_VIEW, Uri.parse("https://www.netflix.com/title/${it.id}")).setPackage(NETFLIX))
         })
     }

@@ -22,7 +22,7 @@ Opens a projector-sized Android TV window with the app installed. Arrow keys mov
 - **Sharing** (`ShareActivity.kt`): shows steps and opens the projector's own receiver, `com.android.toofifi`. Do not remove that app.
 - **Any laptop** (`LaptopActivity.kt`, `LocalServer.kt`, `assets/share.html`, `assets/receive.html`): the laptop's browser opens a page served by the projector and sends its screen over WebRTC. It runs only while that screen is open and needs the code shown on it. Browsers allow screen capture only over HTTPS, so the projector makes its own certificate and the browser warns once.
 - **Browser** (`BrowserActivity.kt`): WebView in its own process, pointer, own keyboard, ad hosts blocked by `assets/blocked_hosts.txt`.
-- **Suggestions** (`Suggestions.kt`, `FeedView.kt`): rows below home. YouTube and Prime Video publish theirs through Android TV, which needs the TV listings permission. Netflix does not, so its row is the public weekly Top 10 for India, read from netflix.com/tudum. If Netflix changes that page the row disappears or stays at the last list. Nothing loads until someone scrolls down.
+- **Suggestions** (`Suggestions.kt`, `FeedView.kt`): rows below home. YouTube and Prime Video publish theirs through Android TV, which needs the TV listings permission. Netflix does not, so its row is the public weekly Top 10 for the UK, read from netflix.com/tudum. If Netflix changes that page the row disappears or stays at the last list. Nothing loads until someone scrolls down.
 - **Hidden apps** (`Apps.kt`): factory test tools are left out of All apps.
 
 ## Undo on the projector

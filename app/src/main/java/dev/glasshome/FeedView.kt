@@ -17,7 +17,7 @@ import android.widget.LinearLayout
 class FeedView(context: Context, private val open: (Suggestion) -> Unit) : FrameLayout(context) {
     private inner class Line(val view: View, val cards: List<Card>) { var at = 0; var asked = false }
     private val title = text(context, "", 44, 650).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.08f) }
-    private val about = text(context, "", 26, 400, SOFT).apply { maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.25f) }
+    private val about = text(context, "", 26, 400, SOFT).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.25f) }
     private val large = Picture(context, 24)
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     private val message = text(context, "", 30, 500, SOFT)
@@ -43,8 +43,13 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
 
     fun note(s: String) { message.text = s }
 
+    /** Apps that have a row here. */
+    var sources = emptySet<String>()
+        private set
+
     fun fill(rows: List<SuggestionRow>) {
         clear()
+        sources = rows.map { it.pkg }.toSet()
         lines = rows.map { r ->
             val strip = LinearLayout(context).apply { clipChildren = false; clipToPadding = false; setPadding(Ui.px(56), Ui.px(12), Ui.px(56), Ui.px(12)) }
             val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; isFocusable = false; clipToPadding = false; clipChildren = false; addView(strip) }
@@ -64,7 +69,7 @@ class FeedView(context: Context, private val open: (Suggestion) -> Unit) : Frame
     fun clear() {
         generation++
         if (lines.isNotEmpty()) place = row to lines[row].at
-        lines = emptyList(); row = 0
+        lines = emptyList(); row = 0; sources = emptySet()
         list.removeAllViews(); list.animate().cancel(); list.translationY = 0f
         large.bitmap = null; title.text = ""; about.text = ""
     }
