@@ -1,0 +1,46 @@
+# Projector launcher (Glass Home)
+
+A light home screen for an Android 11 projector (1280x720, 1 GB RAM, D-pad remote): screen sharing, a browser, favourite apps, HDMI and settings. No ads, no analytics, no runtime libraries.
+
+## Build and test
+
+    export JAVA_HOME=~/Android/jdk17
+    ./gradlew testDebugUnitTest assembleRelease
+
+The APK is `app/build/outputs/apk/release/app-release.apk`. If the wrapper's download times out, use `~/Android/gradle-8.13/bin/gradle` instead of `./gradlew`.
+
+## See it on the laptop
+
+    tools/preview.sh
+
+Opens a projector-sized Android TV window with the app installed. Arrow keys move, Enter is OK, Esc is Back, Home is Home. Close the window to stop.
+
+## How it works
+
+- **Glass** (`Ui.kt`, `Wallpaper.kt`): Android 11 has no live blur, so the wallpaper is blurred once and each panel draws its own slice.
+- **Wallpaper** (`WallpaperActivity.kt`, `LocalServer.kt`): the phone page runs only while that screen is open and needs the code shown on it. `tools/make_wallpaper.py` makes the built-in one.
+- **Sharing** (`ShareActivity.kt`): shows steps and opens the projector's own receiver, `com.android.toofifi`. Do not remove that app.
+- **Any laptop** (`LaptopActivity.kt`, `LocalServer.kt`, `assets/share.html`, `assets/receive.html`): the laptop's browser opens a page served by the projector and sends its screen over WebRTC. It runs only while that screen is open and needs the code shown on it. Browsers allow screen capture only over HTTPS, so the projector makes its own certificate and the browser warns once.
+- **Browser** (`BrowserActivity.kt`): WebView in its own process, pointer, own keyboard, ad hosts blocked by `assets/blocked_hosts.txt`.
+- **Suggestions** (`Suggestions.kt`, `FeedView.kt`): rows below home. YouTube and Prime Video publish theirs through Android TV, which needs the TV listings permission. Netflix does not, so its row is the public weekly Top 10 for India, read from netflix.com/tudum. If Netflix changes that page the row disappears or stays at the last list. Nothing loads until someone scrolls down.
+- **Hidden apps** (`Apps.kt`): factory test tools are left out of All apps.
+
+## Undo on the projector
+
+    adb shell pm enable com.ashd.launcher10
+    adb uninstall dev.glasshome
+
+## Releases and updates
+
+1. Raise `appVersion` in `gradle.properties` and commit.
+2. Run `tools/release.sh`. It tests, builds, signs, tags, pushes and publishes the APK on GitHub.
+
+The app checks this repository's latest release when it starts and every six hours after that. It downloads a newer version, shows **Update** at the top of home, and Android asks before installing. Settings has an Update row too.
+
+The signing key is in `signing/`, which git ignores. **Back that folder up.** Android only accepts updates signed with the same key, so if it is lost, the app has to be uninstalled and installed again.
+
+The projector has no screen for allowing installs, so allow them once from a computer:
+
+    adb shell appops set dev.glasshome REQUEST_INSTALL_PACKAGES allow
+
+Design notes are in `design/`. Fonts: Inter, SIL Open Font License.

@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.jks
+.idea/
+# Signing key and its password. Keep a backup: without them no update can be installed over an existing copy.
+signing/
+*.keystore
+*.p12
+design/PRODUCT.md

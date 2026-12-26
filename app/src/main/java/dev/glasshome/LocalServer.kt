@@ -1,0 +1,102 @@
+package dev.glasshome
+
+import java.io.BufferedInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.BindException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.SecureRandom
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ServerSocketFactory
+import kotlin.concurrent.thread
+
+class Reply(val status: Int, val body: String, val type: String = "text/plain; charset=utf-8", val location: String? = null)
+
+/**
+ * A one-page website for devices on the same Wi-Fi. It runs only while the screen that needs
+ * it is open, and only accepts data sent with the code shown on that screen.
+ */
+class LocalServer(
+    address: InetAddress?, port: Int, private val page: Reply,
+    private val sockets: ServerSocketFactory = ServerSocketFactory.getDefault(),
+    private val onData: (ByteArray, InetAddress) -> Reply = { _, _ -> Reply(404, "Not found") },
+) {
+    val code = "%04d".format(SecureRandom().nextInt(10000))
+    private val wrong = AtomicInteger()
+    // A fixed port is easy to type; take any free one if it is in use.
+    private val socket: ServerSocket = try { sockets.createServerSocket(port, 8, address) } catch (_: BindException) { sockets.createServerSocket(0, 8, address) }
+    val port = socket.localPort
+    // Browsers open spare connections and leave them idle, so one at a time is not enough.
+    private val pool = ThreadPoolExecutor(0, 8, 5, TimeUnit.SECONDS, SynchronousQueue())
+
+    init {
+        thread(name = "local-server", isDaemon = true) {
+            while (!socket.isClosed) try {
+                val s = socket.accept()
+                try { pool.execute { try { s.use(::serve) } catch (_: IOException) { } catch (_: RuntimeException) { } } }
+                catch (_: java.util.concurrent.RejectedExecutionException) { s.close() }
+            } catch (_: IOException) { }
+        }
+    }
+
+    fun close() { socket.close(); pool.shutdown() }
+
+    private fun serve(s: Socket) {
+        s.soTimeout = 10_000
+        val input = BufferedInputStream(s.getInputStream()); val out = s.getOutputStream()
+        val request = line(input).split(' ')
+        var length = -1
+        for (i in 0 until 100) {
+            val h = line(input); if (h.isEmpty()) break
+            if (h.startsWith("content-length:", true)) length = h.substringAfter(':').trim().toIntOrNull() ?: -1
+        }
+        val path = request.getOrElse(1) { "" }
+        send(out, when {
+            request[0] == "GET" && path == "/" -> page
+            request[0] != "POST" || !path.startsWith("/send?code=") -> Reply(404, "Not found")
+            wrong.get() >= 10 -> Reply(429, "Too many wrong codes. Leave this screen on the projector and open it again.")
+            path.substringAfter('=') != code -> { wrong.incrementAndGet(); Reply(403, "Wrong code. Use the one shown on the wall.") }
+            length !in 1..MAX -> Reply(413, "This file is too large.")
+            else -> {
+                val data = ByteArray(length); var n = 0
+                while (n < length) { val k = input.read(data, n, length - n); if (k < 0) return; n += k }
+                onData(data, s.inetAddress)
+            }
+        })
+    }
+
+    private fun line(i: InputStream): String {
+        val b = StringBuilder()
+        while (b.length < 4096) { val c = i.read(); if (c < 0 || c == '\n'.code) break; if (c != '\r'.code) b.append(c.toChar()) }
+        return b.toString()
+    }
+
+    private fun send(o: OutputStream, r: Reply) {
+        val b = r.body.toByteArray()
+        val to = r.location?.let { "Location: $it\r\n" } ?: ""
+        o.write("HTTP/1.1 ${r.status} -\r\nContent-Type: ${r.type}\r\n${to}Content-Length: ${b.size}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n".toByteArray())
+        o.write(b); o.flush()
+    }
+
+    companion object {
+        private const val MAX = 12 * 1024 * 1024
+        const val HTML = "text/html; charset=utf-8"
+    }
+}
+
+object Sdp {
+    /**
+     * Browsers hide their address behind a random ".local" name, which many routers do not
+     * pass on. Both real addresses are already known here, so put them back.
+     */
+    fun reveal(sdp: String, address: String) = sdp.split("\r\n").joinToString("\r\n") { l ->
+        val p = l.split(' ')
+        if (l.startsWith("a=candidate:") && p.size > 5 && p[4].endsWith(".local")) (p.take(4) + address + p.drop(5)).joinToString(" ") else l
+    }
+}

@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Glass Home</string>
+    <style name="Glass" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

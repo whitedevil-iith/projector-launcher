@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Share to projector</title>
+<style>
+body{margin:0;background:#0b0c12;color:#fff;font:18px/1.45 system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:12vh 24px 32px}
+h1{font-size:32px;line-height:1.15;margin:0 0 28px}
+label{display:block;margin:0 0 8px;color:#c9ccd6}
+input,button{box-sizing:border-box;width:100%;font:inherit;border-radius:16px;padding:16px;margin:0 0 20px;border:1px solid #6b7080;background:#171923;color:#fff}
+#code{font-size:28px;letter-spacing:.2em}
+button{background:#0a6cff;border:0;font-weight:600;cursor:pointer}button:hover{background:#2b80ff}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style></head><body><main>
+<h1>Share this screen to the projector</h1>
+<form id="f"><label for="code">Code shown on the wall</label><input id="code" inputmode="numeric" maxlength="4" autocomplete="off" autofocus>
+<button id="go">Share screen</button></form>
+<button id="end" hidden>Stop sharing</button><p id="note" role="status"></p>
+</main><script>
+const $=i=>document.getElementById(i),note=t=>$('note').textContent=t;let pc,stream;
+function end(t){if(stream)stream.getTracks().forEach(x=>x.stop());if(pc){pc.onconnectionstatechange=null;pc.close()}pc=stream=null;$('f').hidden=false;$('end').hidden=true;$('go').disabled=false;note(t||'')}
+$('end').onclick=()=>end('Sharing stopped.');addEventListener('pagehide',()=>pc&&pc.close());
+$('f').onsubmit=async e=>{e.preventDefault();
+ if($('code').value.length!==4)return note('Type the 4-digit code shown on the wall.');
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia)return note('This browser cannot share its screen. Use Chrome, Edge, Firefox or Safari on a laptop.');
+ $('go').disabled=true;note('Choose what to share.');
+ try{stream=await navigator.mediaDevices.getDisplayMedia({video:{width:{max:1280},height:{max:720},frameRate:{max:30}},audio:true})}catch(x){return end('Nothing was shared.')}
+ try{note('Connecting…');
+  const p=pc=new RTCPeerConnection();const c=p.createDataChannel('alive');c.onclose=c.onmessage=()=>pc===p&&end('Sharing was stopped on the projector.');
+  for(const t of stream.getTracks()){const s=p.addTransceiver(t,{direction:'sendonly',streams:[stream]});
+   // The projector's chip decodes H.264 in hardware.
+   if(t.kind==='video'&&s.setCodecPreferences&&RTCRtpSender.getCapabilities){const k=RTCRtpSender.getCapabilities('video').codecs,h=x=>/h264/i.test(x.mimeType);try{s.setCodecPreferences([...k.filter(h),...k.filter(x=>!h(x))])}catch(x){}}
+   t.onended=()=>pc===p&&end('Sharing stopped.')}
+  p.onconnectionstatechange=()=>{if(pc!==p)return;if(p.connectionState==='connected')note('Your screen is on the wall. Keep this tab open.');if(p.connectionState==='disconnected')setTimeout(()=>pc===p&&p.connectionState!=='connected'&&end('The connection was lost. Check that both use the same Wi-Fi.'),5000);if(p.connectionState==='failed')end('The connection was lost. Check that both use the same Wi-Fi.')};
+  await p.setLocalDescription(await p.createOffer());
+  await new Promise(r=>{if(p.iceGatheringState==='complete')return r();p.onicegatheringstatechange=()=>p.iceGatheringState==='complete'&&r();setTimeout(r,3000)});
+  const r=await fetch('/send?code='+encodeURIComponent($('code').value),{method:'POST',body:p.localDescription.sdp}),b=await r.text();
+  if(!r.ok)return end(b);
+  await p.setRemoteDescription({type:'answer',sdp:b});$('f').hidden=true;$('end').hidden=false;
+ }catch(x){end('The projector did not answer. Keep its sharing screen open and try again.')}};
+</script></body></html>
